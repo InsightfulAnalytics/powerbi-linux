@@ -33,7 +33,8 @@ WINE_PATCHES = ('wine-11.18-composition.patch','wine-11.18-oledb32-variant.patch
                 'wine-11.18-oledb32-variant-currency.patch',
                 'wine-11.18-dwrite-symbol-fallback.patch',
                 'wine-11.18-oleaut32-decimal-round.patch',
-                'wine-11.18-wayland-no-layout-hkl.patch')
+                'wine-11.18-wayland-no-layout-hkl.patch',
+                'wine-11.18-mshtml-nested-document-tasks.patch')
 
 
 def preparation_matches(marker, expected):

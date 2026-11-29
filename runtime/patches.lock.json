@@ -22,5 +22,6 @@
   "wine-11.18-oledb32-variant-currency.patch": "87fc30b1fda3896447cc8ee0800e781719398d36853cc3fcb272a86e6fd62be7",
   "wine-11.18-dwrite-symbol-fallback.patch": "71a2b65ed00cc1633ca733b64a42c9b41ffa7b114d5e0b44347fea5c89000a99",
   "wine-11.18-oleaut32-decimal-round.patch": "b209c17a974fa30f0e83b5df3ca8671732b40a0fc54ae6b78ee79bc18d510521",
-  "wine-11.18-wayland-no-layout-hkl.patch": "5e575313cfbef22db12660de538a7753967b721b9a2bd5cd11abf71f16843823"
+  "wine-11.18-wayland-no-layout-hkl.patch": "5e575313cfbef22db12660de538a7753967b721b9a2bd5cd11abf71f16843823",
+  "wine-11.18-mshtml-nested-document-tasks.patch": "783c2a3731a6281adb58b7947f0252e5c97c8d83c67909f378314fd927421908"
 }
