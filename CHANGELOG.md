@@ -4,6 +4,14 @@
 
 ### Unreleased — product repository and upstream review
 
+- Let a dialog shown from a legacy page's script load (runtime 0.1.7-local.16).
+  `wine-11.18-mshtml-nested-document-tasks.patch`: Wine MSHTML held every
+  task and timer of the thread while a page script ran, so a modal dialog the
+  host opened from it never loaded. OK in Options, after changing a preview
+  feature that needs a restart, left "Feature requires a restart" as a 2 x 2
+  window behind a stuck Options, and the change was lost. Tasks and timers of
+  documents created after the running script began may now run.
+  `tools/test-nested-document.py` checks it.
 - Show report numbers and symbols as Windows does (runtime 0.1.7-local.11).
   Three Wine patches: `wine-11.18-oleaut32-format-scaling.patch` makes a
   trailing comma in a number format divide by 1000, so DAX `FORMAT(x,
