@@ -388,3 +388,45 @@ Limits:
   the Wine 11.18 source, and the Export template and Options runs above.
 - Dialogs whose page wires its own OK (Analysis Services live connection
   properties, the Report Server dialogs) were not resolved.
+
+## Options OK stuck behind "Feature requires a restart", 2026-11-30
+
+Changing a preview feature that needs a restart and pressing OK in Options
+left Options open over a disabled Desktop. Hyprland listed a second window,
+"Feature requires a restart", 2 × 2 pixels; the change was not saved.
+
+### Diagnosis
+
+- Not the compositor. The dialog had no `WS_MAXIMIZE`; the driver dropped
+  Hyprland's maximized state as intended (`ignoring maximized state for a
+  fixed-size dialog` under `trace+waylanddrv`). The dialog stayed 2 × 2
+  because its page never asked for a size.
+- The dialog is `MessageDetailsDialog` (`IWindowService.ShowOKDialog`), shown
+  by `PreviewFeaturesPaneHtmlControl.ShowRestartPrompt` while the Options page
+  is still inside its commit handler. A probe thrown from the top of
+  `messagedetailsdialog.js` never appeared under `warn+jscript`: no script of
+  the new page ran. `trace+mshtml` showed the page parsed up to its title and
+  its script elements bound, then nothing.
+- Wine MSHTML holds all tasks and timers of the thread while a script handler,
+  a script runner, a timer or a task runs (`tasks_locked`, `dlls/mshtml/task.c`).
+  The new document's loading and its timers are tasks and timers of the same
+  thread, so they waited for the Options handler, which waited for the modal
+  dialog. Deferring the Options call to a timer did not help, as timers hold
+  the same lock.
+
+### Correction
+
+`wine-11.18-mshtml-nested-document-tasks.patch` (runtime 0.1.7-local.16):
+task targets are numbered in creation order, and a lock records the newest
+number when it is taken. Tasks, event tasks and timers of objects created after
+the innermost running handler began may run while it waits; those of the page
+that is waiting still wait, as before. Without a running handler nothing
+changes.
+
+### Evidence
+
+| Check | Before | With the correction |
+|---|---|---|
+| `tools/test-nested-document.py` (a page calls the host from a timer; the host shows a modal form with a second browser) | `FAIL inner document did not run its script within 10 s` | `PASS inner document ran its script` |
+| 2.160.1151.0, Options, Preview features, enable Spanish Q&A, OK (Hyprland headless output, QA installation) | "Feature requires a restart" 2 × 2, Options stuck, change lost | Prompt 462 × 204 with its text; OK closed both; the setting was saved |
+| `tests/e2e/dialog-size.py`: error report and Data source settings | | Passed (462 × 244, 802 × 592) |
