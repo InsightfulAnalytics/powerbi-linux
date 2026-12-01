@@ -2,6 +2,8 @@
 
 Use a separate Fedora user or isolated XDG directories with a disposable installation. Never use a production dataset or the investigation's private RDS credentials. The probes are source-only and must be compiled against the selected runtime/prefix; they are not part of the normal production manager.
 
+`python3 tools/test-dwrite-subpixel.py --runtime /path/to/runtime` compiles `dwrite-subpixel-probe.c` and runs it in its own prefix: DirectWrite renders a Tahoma `l` at quarter-pixel offsets in the natural modes and at whole pixels in GDI classic, and the stem must move by the offset. It fails on a runtime without `wine-11.18-dwrite-subpixel-position.patch`. Needs no Desktop.
+
 `python3 tools/test-legacy-html.py` runs `legacy-html-probe.cs` in its own offline
 window, checking HTML loading, JavaScript and a native callback. It does not
 submit credentials or change Desktop. Full credential dialog validation must

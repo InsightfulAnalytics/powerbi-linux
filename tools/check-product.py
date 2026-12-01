@@ -148,6 +148,7 @@ def main():
                 ('window-frame', [sys.executable, 'tools/test-window-frame.py'], 120),
                 ('cursor-resource', [sys.executable, 'tools/test-cursor-resource.py', '--runtime', metadata['runtime']], 180),
                 ('pipe-directory', [sys.executable, 'tools/test-pipe-directory.py', '--runtime', metadata['runtime']], 240),
+                ('dwrite-subpixel', [sys.executable, 'tools/test-dwrite-subpixel.py', '--runtime', metadata['runtime']], 240),
                 ('modal-frames', [sys.executable, 'tools/test-modal-frames.py', '--runtime', metadata['runtime']], 240),
                 ('store-rating', [sys.executable, 'tools/test-store-rating.py'], 90),
                 ('cache-compatibility', [sys.executable, 'tools/test-cache-compatibility.py'], 90),
