@@ -4,6 +4,15 @@
 
 ### Unreleased — product repository and upstream review
 
+- Space report text evenly at every zoom (runtime 0.1.7-local.17).
+  `wine-11.18-dwrite-subpixel-position.patch`: WebView2 draws text with
+  subpixel positioning, asking DirectWrite for each glyph at a quarter-pixel
+  offset, but Wine placed every glyph image at a whole pixel (truncated).
+  Glyphs snapped left, so gaps opened inside words ("Holl and") and text
+  looked letter-spaced, worst when a report page is zoomed out to fit.
+  Natural modes now render at the requested offset; GDI-compatible and
+  aliased modes round to the nearest pixel. `tools/test-dwrite-subpixel.py`
+  checks it (1 of 8 checks pass on local.16, 8 with the patch).
 - Draw report text in Segoe UI, as Windows does. Wine's DirectWrite only
   reads fonts listed in the registry's Fonts key, so the Selawik that setup
   copied reached GDI but never WebView2: slicers, text boxes and every
