@@ -4,6 +4,15 @@
 
 ### Unreleased — product repository and upstream review
 
+- Draw report text in Segoe UI, as Windows does. Wine's DirectWrite only
+  reads fonts listed in the registry's Fonts key, so the Selawik that setup
+  copied reached GDI but never WebView2: slicers, text boxes and every
+  custom visual (Deneb) asked for "Segoe UI" and got Tahoma, wider and
+  grainier than the Service. Setup and repair now copy the Segoe UI that
+  Desktop ships for its canvas under Windows' family names into the prefix
+  and register them, only when the five files match known checksums; text
+  widths then equal the Service's. Arial maps to the metric-compatible
+  Liberation Sans when the host has it (Wine had drawn it in Tahoma too).
 - Let a dialog shown from a legacy page's script load (runtime 0.1.7-local.16).
   `wine-11.18-mshtml-nested-document-tasks.patch`: Wine MSHTML held every
   task and timer of the thread while a page script ran, so a modal dialog the
