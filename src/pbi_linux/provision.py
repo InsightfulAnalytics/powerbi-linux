@@ -8,7 +8,7 @@ import subprocess
 import time
 import uuid
 import zipfile
-from . import assets, patches, pe_cache, webview, resources, recipes
+from . import assets, fonts as font_files, patches, pe_cache, webview, resources, recipes
 from .common import Error, atomic_json, busy, check_digest, digest, read_json, run, wine_env
 
 BIN = 'drive_c/Program Files/Microsoft Power BI Desktop/bin'
@@ -140,9 +140,15 @@ def configure(prefix, runtime, paths, log):
     replacements = {'Segoe UI':'Selawik', 'Segoe UI Semibold':'Selawik Semibold',
                     'Segoe UI Light':'Selawik Light', 'Segoe UI Semilight':'Selawik Semilight',
                     'Tahoma':'Selawik', 'MS Shell Dlg':'Selawik', 'MS Shell Dlg 2':'Selawik',
-                    'MS Sans Serif':'Selawik', 'Microsoft Sans Serif':'Selawik'}
+                    'MS Sans Serif':'Selawik', 'Microsoft Sans Serif':'Selawik',
+                    # Metric-compatible host font, when installed; WebView2 otherwise drew Arial in Tahoma.
+                    'Arial':'Liberation Sans'}
     for name, face in replacements.items():
         registry(wine, env, r'HKCU\Software\Wine\Fonts\Replacements', name, 'REG_SZ', face, log)
+    # A replacement only applies while its family is missing, so Desktop's own
+    # Segoe UI, once registered, takes over from Selawik in GDI and DirectWrite.
+    font_files.install(prefix, lambda value, target: registry(
+        wine, env, font_files.FONTS_KEY, value, 'REG_SZ', target, log))
     # LOGFONTW fields: height, width, escapement, orientation, weight; byte flags; face.
     import struct
     face = 'Selawik'.encode('utf-16-le').ljust(64, b'\0')
