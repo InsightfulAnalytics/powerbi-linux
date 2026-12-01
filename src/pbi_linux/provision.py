@@ -141,14 +141,18 @@ def configure(prefix, runtime, paths, log):
                     'Segoe UI Light':'Selawik Light', 'Segoe UI Semilight':'Selawik Semilight',
                     'Tahoma':'Selawik', 'MS Shell Dlg':'Selawik', 'MS Shell Dlg 2':'Selawik',
                     'MS Sans Serif':'Selawik', 'Microsoft Sans Serif':'Selawik',
-                    # Metric-compatible host font, when installed; WebView2 otherwise drew Arial in Tahoma.
+                    # GDI. WebView2 ignores replacements for the families it asks for by name,
+                    # but takes this one as its last resort.
                     'Arial':'Liberation Sans'}
     for name, face in replacements.items():
         registry(wine, env, r'HKCU\Software\Wine\Fonts\Replacements', name, 'REG_SZ', face, log)
     # A replacement only applies while its family is missing, so Desktop's own
     # Segoe UI, once registered, takes over from Selawik in GDI and DirectWrite.
-    font_files.install(prefix, lambda value, target: registry(
-        wine, env, font_files.FONTS_KEY, value, 'REG_SZ', target, log))
+    def register_font(value, target):
+        registry(wine, env, font_files.FONTS_KEY, value, 'REG_SZ', target, log)
+    font_files.install(prefix, register_font)
+    font_files.install_metric_copies(prefix, register_font)
+    font_files.sans_standard_font(prefix)
     # LOGFONTW fields: height, width, escapement, orientation, weight; byte flags; face.
     import struct
     face = 'Selawik'.encode('utf-16-le').ljust(64, b'\0')

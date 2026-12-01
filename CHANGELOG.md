@@ -4,6 +4,17 @@
 
 ### Unreleased — product repository and upstream review
 
+- Draw Arial, Times New Roman and Courier New text in metric-compatible
+  fonts. WebView2 ignores Wine's font replacements for a family it asks for
+  by name: Chromium builds the family from its files and drops a face whose
+  own names differ. Times New Roman and Courier New text fell back to the
+  default font, and Arial only looked replaced because Arial is Chromium's
+  last resort. Setup and repair now copy the host's Liberation Sans, Serif
+  and Mono under Windows' family and file names into the prefix (all four
+  styles, skipped where a real Windows font of that name is present), and
+  the packages depend on them. Desktop's WebView2 profile gets Arial as its
+  standard font, so a family Windows has and the prefix lacks (Verdana,
+  Trebuchet MS) falls back to a sans-serif face, not to Times New Roman.
 - Space report text evenly at every zoom (runtime 0.1.7-local.17).
   `wine-11.18-dwrite-subpixel-position.patch`: WebView2 draws text with
   subpixel positioning, asking DirectWrite for each glyph at a quarter-pixel
