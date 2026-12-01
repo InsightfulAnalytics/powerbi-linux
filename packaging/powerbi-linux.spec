@@ -20,6 +20,10 @@ Requires:       cabextract
 Requires:       fontconfig
 # Symbol fallback for Geometric Shapes and the other Segoe UI Symbol blocks.
 Requires:       font(notosanssymbols2)
+# Copied under Windows' names as Arial, Times New Roman and Courier New.
+Requires:       font(liberationsans)
+Requires:       font(liberationserif)
+Requires:       font(liberationmono)
 Requires:       freetype
 Requires:       vulkan-loader
 Requires:       libxkbcommon
