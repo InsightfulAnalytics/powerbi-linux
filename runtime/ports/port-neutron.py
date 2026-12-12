@@ -54,25 +54,25 @@ s = replace(s, '    HANDLE px_map;     /* NEUTRON: shared px section for cross-p
             '    struct pbi_transport transport; /* owner-process pixel delivery */\n    BOOL synchronous;')
 start = s.index('/* NEUTRON: cross-process CEP panel present path.')
 end = s.index('static struct list presentations =', start)
-s = s[:start] + '''/* Pick the closest ancestor owned by the main Power BI process. WebView2
- * browser/renderer/GPU processes have different owners; the receiving control
- * belongs to PBIDesktop. Never guess a target from another swapchain's HWND. */
+s = s[:start] + '''/* Pick the closest ancestor owned by a Power BI Desktop process. WebView2
+ * browser/renderer/GPU processes have different owners and serve every Desktop
+ * of the prefix; the receiving control belongs to one PBIDesktop, listed as an
+ * owner when its receiver started. Never guess a target from another
+ * swapchain's HWND. */
 static HWND find_cef_panel_host(HWND hwnd)
 {
-    WCHAR owner_text[24], cls[128];
-    DWORD owner, pid;
+    WCHAR cls[128];
+    DWORD pid;
     HWND window, host = NULL;
     int depth;
     BOOL webview = FALSE;
-    if (!GetEnvironmentVariableW(L"PBI_COMPOSITION_OWNER_PID", owner_text, 24)) return NULL;
-    owner = wcstoul(owner_text, NULL, 10);
-    if (!owner) return NULL;
     for (window = hwnd, depth = 0; window && depth < 24;
          window = GetAncestor(window, GA_PARENT), depth++)
     {
         if (GetClassNameW(window, cls, 128) > 0 && !wcsncmp(cls, L"Chrome_", 7)) webview = TRUE;
+        if (host) continue;
         GetWindowThreadProcessId(window, &pid);
-        if (!host && pid == owner) host = window;
+        if (pbi_transport_is_owner(pid)) host = window;
     }
     return webview ? host : NULL;
 }

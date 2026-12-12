@@ -4,6 +4,16 @@
 
 ### Unreleased — product repository and upstream review
 
+- Show reports in two Desktops open at the same time (runtime
+  0.1.7-local.18). With a second Desktop open, its window showed only an empty
+  background and the first Desktop's window went blank too. Both Desktops share
+  one WebView2 GPU process, which took only the first Desktop as the owner of
+  browser frames, and the first Desktop's receiver counted the second window as
+  covering it, because Wine on Wayland does not know where the compositor puts
+  each window. Every Desktop now lists itself in a shared owner list, and the
+  receiver hit-tests a host only inside its own window.
+  `tools/test-two-desktops.py` checks it (1 of 4 checks pass on local.17, 4
+  with the correction). See `docs/reference/two-desktops.md`.
 - Draw Arial, Times New Roman and Courier New text in metric-compatible
   fonts. WebView2 ignores Wine's font replacements for a family it asks for
   by name: Chromium builds the family from its files and drops a face whose

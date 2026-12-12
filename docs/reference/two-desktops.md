@@ -51,24 +51,37 @@ Once it opened, one delivery logged a foreign window at the centre
 about two minutes. Nine deliveries followed within twenty seconds of ending the
 second Desktop.
 
-## Proposed correction (not implemented)
+## Correction
 
-Both changes are in `pbi_transport.c` and `device.c`; DXVK already resolves the
+Runtime 0.1.7-local.18 changes both, in `runtime/ports/pbi_transport.c` and
+`find_cef_panel_host()` in the composition patch. DXVK already resolves the
 host at every `Present`, so its patch is unchanged.
 
-1. Replace the single owner variable with a shared owner registry: each
-   receiver adds its process id to a named mapping (like the host registry),
-   and `find_cef_panel_host()` accepts the closest ancestor owned by any live
-   registered owner.
-2. Hit-test inside the host's own toplevel: descend from
-   `GetAncestor(host, GA_ROOT)` with `ChildWindowFromPointEx(CWP_SKIPINVISIBLE)`
-   instead of starting at `WindowFromPoint`. Hidden sibling proxies, the
-   reason for the check, are still rejected; other toplevels, which the
-   compositor stacks, are ignored. This also keeps the modal dialog case
-   ([Options](options-dialog.md)) and the off-desktop placement of
-   [Hyprland](hyprland.md) section 1 working without depending on desktop
-   coordinates.
+1. Every receiver lists its process id in a shared owner list (the named
+   mapping `__pbi_dcomp_v3_owners`, under the host registry's lock), and
+   `find_cef_panel_host()` takes the closest ancestor owned by any listed
+   Desktop. The environment variable is gone. Each receiver drops the ids of
+   Desktops that have exited when it starts and once a second, so a process
+   that later gets one of those ids is not taken for a Desktop.
+2. `host_exposed()` hit-tests inside the host's own top-level window: it
+   descends from `GetAncestor(host, GA_ROOT)` with
+   `ChildWindowFromPointEx(CWP_SKIPINVISIBLE)` and no longer starts at
+   `WindowFromPoint`. Hidden sibling proxies, the reason for the check, are
+   still never painted. Other top-level windows, which the compositor stacks
+   as separate surfaces, no longer count as covering a host: this covers the
+   other Desktop's window, and also a dialog over part of the host (see
+   [Options](options-dialog.md)), where painting under the dialog hides
+   nothing.
 
-Retest: two Desktops tiled on one output, then on two outputs; a modal dialog
-in each; a popup (tooltip, dropdown) over each; and one Desktop alone, as a
-regression check.
+### Evidence
+
+| Check | 0.1.7-local.17 | Corrected |
+|---|---|---|
+| `tools/test-two-desktops.py` (own prefix, three processes, disposable windows) | 1 passed, 3 failed: the second host never resolved, and neither host showed its frame | 4 passed |
+| Two QA Desktops (fixture and a copy) under a headless compositor, `--diagnostics` | No `direct publisher` line for the second Desktop; its window showed only the form background. The first Desktop delivered once after the second opened, then nothing | Both Desktops delivered for 90 seconds, and both windows' captures showed Desktop's full UI |
+| First Desktop ended with the second still open | | The second kept delivering (one diagnostic line every two seconds for a minute) |
+| `tools/test-modal-frames.py` | 3 passed | 3 passed |
+
+The two Desktop rows ran on a QA install (runtime 0.1.7-local.15 with only
+`dcomp.dll` replaced by the corrected build) under a headless Weston at
+2560 x 1440. As on Hyprland, Wine's coordinates for the two windows overlapped. The two test rows ran on the full local.18 build.

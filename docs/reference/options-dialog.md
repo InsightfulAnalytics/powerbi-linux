@@ -228,6 +228,12 @@ counts as covered, and hidden sibling hosts are still never painted. The
 change is in `runtime/ports/pbi_transport.c` and the composition patch, so it
 needs runtime 0.1.7-local.10 or later.
 
+Runtime 0.1.7-local.18 goes further: the receiver no longer starts at
+`WindowFromPoint` at all, but descends from the host's own top-level window,
+so a dialog, or another Desktop's window, never counts as covering a host.
+Painting under a dialog hides nothing, as the dialog is a separate surface.
+See [two Desktops](two-desktops.md).
+
 ### Evidence
 
 | Check | 0.1.7-local.8 | 0.1.7-local.10 |

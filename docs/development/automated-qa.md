@@ -191,6 +191,18 @@ Three checks passed with the corrected receiver; one passed and two failed on
 components suite, needs no Desktop and, like the other component checks, needs
 a prefix on a Linux file system.
 
+## Two Desktops regression, December 13
+
+`python3 tools/test-two-desktops.py --runtime /path/to/runtime` creates its own
+Wine-only prefix and plays a session with two Desktops in three processes: two
+"Desktops", each with a receiver and a small disposable window holding a
+browser-like host at the same desktop coordinates, and a "GPU process" started
+by the first, which resolves each host as DXVK does and publishes a frame for
+it. It checks that both hosts resolve and that both show their frames. Four
+checks passed with the corrected transport; one passed and three failed on
+0.1.7-local.17. See [two Desktops](../reference/two-desktops.md). It is part
+of the components suite and needs no Desktop.
+
 ## Post-publish Store rating regression, October 18
 
 `python3 tools/test-store-rating.py` invokes only the local rating entrypoint
