@@ -46,6 +46,14 @@ static HANDLE registry_map, registry_mutex;
 static struct registry *registry_view;
 static INIT_ONCE registry_once = INIT_ONCE_STATIC_INIT;
 static INIT_ONCE consumer_once = INIT_ONCE_STATIC_INIT;
+/* Every Desktop process with a receiver. WebView2's browser and GPU processes
+ * serve all the Desktops of a prefix and inherit the environment of the first,
+ * so only a shared list can name the second Desktop as an owner. */
+#define MAX_OWNERS 32
+struct owners { DWORD pids[MAX_OWNERS]; };
+static HANDLE owners_map;
+static struct owners *owners_view;
+static INIT_ONCE owners_once = INIT_ONCE_STATIC_INIT;
 
 static BOOL acquire(HANDLE mutex, DWORD timeout)
 {
@@ -86,6 +94,65 @@ static BOOL CALLBACK registry_init(INIT_ONCE *once, void *param, void **context)
     if (registry_map) CloseHandle(registry_map);
     if (registry_mutex) CloseHandle(registry_mutex);
     registry_view = NULL; registry_map = registry_mutex = NULL;
+    return FALSE;
+}
+
+static BOOL CALLBACK owners_init(INIT_ONCE *once, void *param, void **context)
+{
+    owners_map = CreateFileMappingW(INVALID_HANDLE_VALUE, NULL, PAGE_READWRITE,
+                                   0, sizeof(struct owners), L"__pbi_dcomp_v3_owners");
+    if (owners_map) owners_view = MapViewOfFile(owners_map, FILE_MAP_WRITE, 0, 0, sizeof(struct owners));
+    if (owners_view) return TRUE;
+    if (owners_map) CloseHandle(owners_map);
+    owners_map = NULL;
+    return FALSE;
+}
+
+static BOOL process_alive(DWORD pid)
+{
+    HANDLE process = OpenProcess(SYNCHRONIZE, FALSE, pid);
+    BOOL alive;
+    if (!process) return FALSE;
+    alive = WaitForSingleObject(process, 0) == WAIT_TIMEOUT;
+    CloseHandle(process);
+    return alive;
+}
+
+/* Drops the owners that have exited, so a process that later gets one of their
+ * ids is not taken for a Desktop, and with add lists this process. */
+static BOOL update_owners(BOOL add, DWORD timeout)
+{
+    DWORD self = GetCurrentProcessId(), pid;
+    int i, free_slot = -1;
+    BOOL listed = FALSE;
+    if (!InitOnceExecuteOnce(&owners_once, owners_init, NULL, NULL) ||
+        !InitOnceExecuteOnce(&registry_once, registry_init, NULL, NULL) ||
+        !acquire(registry_mutex, timeout))
+        return FALSE;
+    for (i = 0; i < MAX_OWNERS; i++)
+    {
+        pid = owners_view->pids[i];
+        if (pid == self) listed = TRUE;
+        else if (pid && !process_alive(pid)) owners_view->pids[i] = pid = 0;
+        if (!pid && free_slot < 0) free_slot = i;
+    }
+    if (add && !listed && free_slot >= 0)
+    {
+        owners_view->pids[free_slot] = self;
+        listed = TRUE;
+    }
+    ReleaseMutex(registry_mutex);
+    return listed;
+}
+
+/* Read without the lock on every Present: a pid is written whole, and a Desktop
+ * lists itself before it creates its browser. */
+BOOL pbi_transport_is_owner(DWORD pid)
+{
+    int i;
+    if (!pid || !InitOnceExecuteOnce(&owners_once, owners_init, NULL, NULL)) return FALSE;
+    for (i = 0; i < MAX_OWNERS; i++)
+        if (owners_view->pids[i] == pid) return TRUE;
     return FALSE;
 }
 
@@ -186,13 +253,16 @@ struct consumer_slot
     ULONGLONG diagnosed;
 };
 
-/* WindowFromPoint stops at a disabled window and never looks at its children:
- * Desktop's main window is disabled while a modal dialog is open, and its
- * browser hosts would then count as covered. Descend to the deepest visible
- * child at the point, as WindowFromPoint does for an enabled window. */
-static HWND deepest_window_from_point(POINT point)
+/* The deepest visible window at a point inside the host's own top-level window.
+ * WindowFromPoint is no use here: on Wayland Wine does not know where the
+ * compositor put each top-level window, so another Desktop's window, placed
+ * elsewhere on screen, sits over this one in Wine's coordinates and would hide
+ * all of its hosts. WindowFromPoint also stops at a disabled window, as
+ * Desktop's main window is while a modal dialog is open. Other top-level
+ * windows are separate surfaces, so painting under one hides nothing. */
+static HWND deepest_window_in_root(HWND root, POINT point)
 {
-    HWND window = WindowFromPoint(point), child;
+    HWND window = root, child;
     POINT client;
     int depth;
     for (depth = 0; window && depth < 24; ++depth)
@@ -207,23 +277,23 @@ static HWND deepest_window_from_point(POINT point)
 }
 
 /* WS_VISIBLE is also set on WebView2's preloaded proxy windows. Confirm that
- * this host is actually exposed in the Win32 window tree. Sampling its client
- * area handles partial coverage by a popup without painting hidden siblings. */
+ * this host is actually exposed in its window's tree. Sampling its client area
+ * handles partial coverage by a sibling without painting hidden siblings. */
 static BOOL host_exposed(HWND host)
 {
     RECT rect;
     POINT point;
-    HWND window;
+    HWND window, root = GetAncestor(host, GA_ROOT);
     WCHAR cls[128];
     DWORD pid;
     int x, y, depth;
-    if (!GetClientRect(host, &rect) || rect.right <= 0 || rect.bottom <= 0) return FALSE;
+    if (!root || !GetClientRect(host, &rect) || rect.right <= 0 || rect.bottom <= 0) return FALSE;
     for (y = 0; y < 3; ++y) for (x = 0; x < 3; ++x)
     {
         point.x = (2*x+1)*rect.right/6;
         point.y = (2*y+1)*rect.bottom/6;
         ClientToScreen(host, &point);
-        for (window = deepest_window_from_point(point), depth = 0; window && depth < 24;
+        for (window = deepest_window_in_root(root, point), depth = 0; window && depth < 24;
              window = GetAncestor(window, GA_PARENT), ++depth)
         {
             GetWindowThreadProcessId(window, &pid);
@@ -359,6 +429,7 @@ static DWORD WINAPI consumer_thread(void *arg)
 {
     struct consumer_slot slots[MAX_HOSTS] = {0};
     DWORD hosts[MAX_HOSTS], self = GetCurrentProcessId();
+    ULONGLONG pruned = GetTickCount64();
     int i;
     MSG message;
     /* Coordinates used for the readback are physical pixels. */
@@ -387,6 +458,11 @@ static DWORD WINAPI consumer_thread(void *arg)
          * window surfaces. It replaces Neutron's private driver/win32u operation.
          * The receiver has its own empty message queue and owns no windows. */
         PeekMessageW(&message, NULL, 0, 0, PM_NOREMOVE);
+        if (GetTickCount64() - pruned >= 1000)
+        {
+            update_owners(TRUE, 0);
+            pruned = GetTickCount64();
+        }
         Sleep(16);
     }
     return 0;
@@ -395,9 +471,12 @@ static DWORD WINAPI consumer_thread(void *arg)
 static BOOL CALLBACK consumer_init(INIT_ONCE *once, void *param, void **context)
 {
     HANDLE thread;
-    WCHAR owner[24];
-    wsprintfW(owner, L"%lu", GetCurrentProcessId());
-    if (!SetEnvironmentVariableW(L"PBI_COMPOSITION_OWNER_PID", owner)) return FALSE;
+    if (!update_owners(TRUE, 5000))
+    {
+        ERR("pbi-dcomp: owner pid=%lu could not be listed; browser frames will not reach it\n",
+            GetCurrentProcessId());
+        return FALSE;
+    }
     thread = CreateThread(NULL, 0, consumer_thread, NULL, 0, NULL);
     if (!thread) return FALSE;
     CloseHandle(thread);
