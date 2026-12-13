@@ -1,0 +1,37 @@
+{
+  "schema": 1,
+  "date": "2026-12-13T01:05:52.682891+00:00",
+  "powerbi_version": "2.160.1233.0",
+  "scope": "Offline original-file/resource guards only; not native UI or release certification",
+  "status": "passed",
+  "files": {
+    "Microsoft.Mashup.Client.UI.dll": {
+      "original_sha256": "312ce2e96636eaa995f33038daaa2398e64cf714d4e5910419f460727d73a806",
+      "patched_sha256": "67fbabc7f256f47d1bf58a3bfc8353d83eee9cda7a51f24d129a2ce33adf5874",
+      "length_preserved": true
+    },
+    "Microsoft.PowerBI.Client.Windows.dll": {
+      "original_sha256": "20356063c4f951b9b48fadfeb0f7d385e2ec18bc068fe03e8a4a0117ac685524",
+      "patched_sha256": "adb92ba6c1447f321826888f6960a3445cb467a1ba13a1cb15aa4dda186775a7",
+      "length_preserved": true
+    },
+    "msmdsrv.exe": {
+      "original_sha256": "81b10be9ef3245c9f39647b75c92315007bf59726dbab74f7d49f309392a97bf",
+      "patched_sha256": "afb47caa540181e90d44ec0570b5e8b19a83fa2f17e5d6bd768d00227269d1e5",
+      "length_preserved": true
+    },
+    "PBIDesktop.exe.config": {
+      "original_sha256": "d9933f4a2e187e24f6bdad1a99aba54220723c759c0bb458fdf7940577251d3a",
+      "patched_sha256": "4f583dcb53a06a83c26c13d4bc0f5c5d5e2a69c13ec6b00696a99c314657687b"
+    },
+    "WebView2Resources/minerva/reportView.html": {
+      "original_sha256": "0a03d24a6967d3026e8e910399cddd51ef668efd8f9b700a874f55f63059c41a",
+      "patched_sha256": "1d45d1ed9faf3253e1013941dc3be9bc51ff5415f8994e77e9e873c9671ae708"
+    }
+  },
+  "installer": {
+    "version": "2.160.1233.0",
+    "sha256": "4d1086913bf1ba515d0208b4694f643e86bb2dbbe2765ecf4b5a189fc4ad1871",
+    "url": "https://download.microsoft.com/download/8/8/0/880BCA75-79DD-466A-927D-1ABF1F5454B0/PBIDesktopSetup-2026-11_x64.exe"
+  }
+}

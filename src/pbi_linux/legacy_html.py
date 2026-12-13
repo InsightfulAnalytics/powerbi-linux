@@ -27,17 +27,23 @@ UI_2159_PATCHED_SHA256 = options_layout.PATCHED['2.159.883.0']
 # see _patch_sources_scroll.
 _UI_2159_1231_OPTIONS_SHA256 = options_layout.PATCHED['2.159.1231.0']
 UI_2159_1231_PATCHED_SHA256 = '426f5e8896f52b358139f7368d7be475bf5bcf0130e87631f029e1b906ef47d2'
+UI_2160_1233_ORIGINAL_SHA256 = '312ce2e96636eaa995f33038daaa2398e64cf714d4e5910419f460727d73a806'
+_UI_2160_1233_BASE_SHA256 = 'a2f95a0cfdc812daf3585f6a0aeb267eee370ef44266c5ae877d1998516afa69'
+UI_2160_1233_PATCHED_SHA256 = 'c8a9f33589964bb88df98b7ac934392e06d6dd44c4313173e532d726d12cddf5'
 _UI_2160_OPTIONS_SHA256 = options_layout.PATCHED['2.160.1151.0']
 UI_2160_PATCHED_SHA256 = 'c7d7c812a97e36b31ed7c262b0c49eae8443a3d19c07002d06af1df46b8811ff'
 # Exact originals: unchanged resources shifted from the 2.158 layout.
 _SHIFTED_UI_BUILDS = {
     UI_2159_ORIGINAL_SHA256: (256, _UI_2159_BASE_SHA256),
     UI_2159_1231_ORIGINAL_SHA256: (328, _UI_2159_1231_BASE_SHA256),
+    UI_2160_1233_ORIGINAL_SHA256: (-704, _UI_2160_1233_BASE_SHA256),
     UI_2160_ORIGINAL_SHA256: (-704, _UI_2160_BASE_SHA256),
 }
 
 
 def patched_hash(version):
+    if version == '2.160.1233.0':
+        return UI_2160_1233_PATCHED_SHA256
     if version == '2.160.1151.0':
         return UI_2160_PATCHED_SHA256
     if version == '2.159.1231.0':
@@ -297,7 +303,8 @@ def _shift_resources(source, shift):
 
 def _scroll_builds():
     # The Options recipe's output of each build with this step: (resource shift, complete output).
-    return {_UI_2159_1231_OPTIONS_SHA256: (_SHIFTED_UI_BUILDS[UI_2159_1231_ORIGINAL_SHA256][0],
+    return {options_layout.PATCHED['2.160.1233.0']: (-704, UI_2160_1233_PATCHED_SHA256),
+            _UI_2159_1231_OPTIONS_SHA256: (_SHIFTED_UI_BUILDS[UI_2159_1231_ORIGINAL_SHA256][0],
                                            UI_2159_1231_PATCHED_SHA256),
             _UI_2160_OPTIONS_SHA256: (_SHIFTED_UI_BUILDS[UI_2160_ORIGINAL_SHA256][0], UI_2160_PATCHED_SHA256)}
 
@@ -333,7 +340,7 @@ def _patch_sources_scroll(source):
 
 def _complete(source, recipe):
     sha = hashlib.sha256(source).hexdigest()
-    if sha in (UI_2159_1231_PATCHED_SHA256, UI_2160_PATCHED_SHA256):
+    if sha in (UI_2159_1231_PATCHED_SHA256, UI_2160_PATCHED_SHA256, UI_2160_1233_PATCHED_SHA256):
         return source
     if sha in options_layout.BASELINES or sha in options_layout.PATCHED.values():
         return _patch_sources_scroll(options_layout.patch(source))
