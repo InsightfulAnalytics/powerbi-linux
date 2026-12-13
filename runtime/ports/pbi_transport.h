@@ -13,6 +13,7 @@ struct pbi_transport
 BOOL pbi_transport_publish(struct pbi_transport *transport, HWND hwnd, HWND window,
                            const void *pixels, UINT width, UINT height);
 void pbi_transport_close(struct pbi_transport *transport);
+BOOL pbi_transport_is_owner(DWORD pid);
 BOOL pbi_dcomp_start_consumer(void);
 
 #endif

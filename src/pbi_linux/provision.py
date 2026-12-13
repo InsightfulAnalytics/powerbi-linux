@@ -8,7 +8,7 @@ import subprocess
 import time
 import uuid
 import zipfile
-from . import assets, patches, pe_cache, webview, resources, recipes
+from . import assets, fonts as font_files, patches, pe_cache, webview, resources, recipes
 from .common import Error, atomic_json, busy, check_digest, digest, read_json, run, wine_env
 
 BIN = 'drive_c/Program Files/Microsoft Power BI Desktop/bin'
@@ -55,8 +55,16 @@ def active(paths):
 
 
 def idle(paths):
+    message = ('Close all managed Power BI windows before maintenance. If Power BI is stuck, '
+               'run pbi-linux stop to force it to quit (unsaved changes are lost)')
     if busy(paths):
-        raise Error('Close all managed Power BI windows before maintenance')
+        raise Error(message)
+    # A session that is still closing stops its Wine server last; maintenance
+    # started in those seconds would lose its own Wine processes.
+    from .launch import wait_for_closing_session
+    wait_for_closing_session(paths)
+    if busy(paths):
+        raise Error(message)
 
 
 def install_runtime(paths, archive, checksum):
@@ -94,6 +102,13 @@ def configure(prefix, runtime, paths, log):
     registry(wine, env, r'HKCU\Software\Wine\DllOverrides', 'winemenubuilder.exe', 'REG_SZ', '', log)
     registry(wine, env, r'HKCU\Software\Wine\Drivers', 'Graphics', 'REG_SZ', 'wayland', log)
     registry(wine, env, r'HKCU\Software\Wine\AppDefaults\msedgewebview2.exe', 'Version', 'REG_SZ', 'win7', log)
+    # Links Desktop opens start the browser outside the session; see open-url.
+    # winebrowser splits this list at commas, falls back to the next entry and
+    # parses each one as a Windows command line, so a path with spaces is quoted.
+    opener = Path(__file__).resolve().parent / 'open-url'
+    if not any(c in str(opener) for c in ',"'):
+        registry(wine, env, r'HKCU\Software\Wine\WineBrowser', 'Browsers', 'REG_SZ',
+                 '"' + str(opener) + '",xdg-open', log)
     registry(wine, env, r'HKCU\Software\Microsoft\Avalon.Graphics', 'DisableHWAcceleration', 'REG_DWORD', '1', log)
     # Desktop's documented policy: validated releases are managed by this project.
     registry(wine, env, r'HKLM\Software\Microsoft\Microsoft Power BI Desktop',
@@ -125,9 +140,19 @@ def configure(prefix, runtime, paths, log):
     replacements = {'Segoe UI':'Selawik', 'Segoe UI Semibold':'Selawik Semibold',
                     'Segoe UI Light':'Selawik Light', 'Segoe UI Semilight':'Selawik Semilight',
                     'Tahoma':'Selawik', 'MS Shell Dlg':'Selawik', 'MS Shell Dlg 2':'Selawik',
-                    'MS Sans Serif':'Selawik', 'Microsoft Sans Serif':'Selawik'}
+                    'MS Sans Serif':'Selawik', 'Microsoft Sans Serif':'Selawik',
+                    # GDI. WebView2 ignores replacements for the families it asks for by name,
+                    # but takes this one as its last resort.
+                    'Arial':'Liberation Sans'}
     for name, face in replacements.items():
         registry(wine, env, r'HKCU\Software\Wine\Fonts\Replacements', name, 'REG_SZ', face, log)
+    # A replacement only applies while its family is missing, so Desktop's own
+    # Segoe UI, once registered, takes over from Selawik in GDI and DirectWrite.
+    def register_font(value, target):
+        registry(wine, env, font_files.FONTS_KEY, value, 'REG_SZ', target, log)
+    font_files.install(prefix, register_font)
+    font_files.install_metric_copies(prefix, register_font)
+    font_files.sans_standard_font(prefix)
     # LOGFONTW fields: height, width, escapement, orientation, weight; byte flags; face.
     import struct
     face = 'Selawik'.encode('utf-16-le').ljust(64, b'\0')
@@ -244,7 +269,7 @@ def setup(paths, args):
             downloads.mkdir(parents=True,exist_ok=True)
             cached=downloads/browser['sha256']
             if not cached.exists():
-                run(['cp','--reflink=auto',payload,cached],timeout=120)
+                assets.cache_copy(payload,browser['sha256'],downloads)
             print('Preparing WebView2, fonts and compatibility fixes...', flush=True)
             hashes = configure(prefix, runtime, paths, log)
             stop_server(runtime, env, log)
@@ -278,6 +303,7 @@ def maintain(paths, args):
             require_recipe(old, runtime)
             runtime_sha = args.runtime_sha256
         prefix = Path(old['prefix'])
+        settings(paths)  # A broken settings file fails here, before anything changes.
         print('WARNING: ' + args.command + ' modifies this installation in place; '
               'no snapshot or automatic rollback is available. Back up important files yourself. '
               'An interrupted or failed operation may require repair or reinstallation.', flush=True)

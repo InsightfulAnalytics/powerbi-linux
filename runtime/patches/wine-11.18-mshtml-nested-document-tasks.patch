@@ -1,0 +1,343 @@
+mshtml: let a document shown during a script handler load
+
+While a script handler, a script runner, a timer or a task runs, the tasks
+and timers of the thread wait: hidden_proc() and process_timer() return at
+once while tasks_locked is set. The handler may call into the host, and the
+host may show a modal dialog with a new document and run a nested message
+loop. That document's loading (start_doc_binding, start_binding, progress)
+and its timers are tasks and timers of the same thread, so they waited for
+the handler, and the handler waited for the dialog. The dialog stayed empty.
+Power BI Desktop shows "Feature requires a restart" this way from the
+commit of its Options dialog: the dialog stayed a 2 x 2 window whose page
+never ran a script, over a disabled Options window, and the change was
+never saved.
+Native loads the new document. Task targets are numbered in creation order,
+so a lock now records the newest number when it is taken, and tasks, event
+tasks and timers of objects created after the innermost running handler
+began may run while it waits. Those of older objects still wait as before.
+Releasing a lock re-evaluates both queues, as an outer handler may still
+be running. Without the lock nothing changes.
+Wine-derived change: LGPL-2.1-or-later.
+
+--- a/dlls/mshtml/mshtml_private.h
++++ b/dlls/mshtml/mshtml_private.h
+@@ -1548,6 +1548,7 @@
+     struct wine_rb_tree session_storage_map;
+     void *blocking_xhr;
+     unsigned tasks_locked;
++    LONG locked_magic;
+     BOOL timer_blocked;
+ } thread_data_t;
+ 
+@@ -1725,18 +1726,8 @@
+         note_cc_edge((nsISupports*)V_UNKNOWN(v), name, cb);
+ }
+ 
+-static inline void block_task_processing(void)
+-{
+-    thread_data_t *thread_data = get_thread_data(FALSE);
+-    thread_data->tasks_locked++;
+-}
+-
+-static inline void unblock_task_processing(void)
+-{
+-    thread_data_t *thread_data = get_thread_data(FALSE);
+-    if(!--thread_data->tasks_locked)
+-        unblock_tasks_and_timers(thread_data);
+-}
++LONG block_task_processing(void);
++void unblock_task_processing(LONG);
+ 
+ #ifdef __i386__
+ extern void *call_thiscall_func;
+--- a/dlls/mshtml/mutation.c
++++ b/dlls/mshtml/mutation.c
+@@ -686,10 +686,11 @@
+ {
+     nsRunnable *This = impl_from_nsIRunnable(iface);
+     nsresult nsres;
++    LONG locked;
+ 
+-    block_task_processing();
++    locked = block_task_processing();
+     nsres = This->proc(This->doc, This->arg1, This->arg2);
+-    unblock_task_processing();
++    unblock_task_processing(locked);
+     return nsres;
+ }
+ 
+--- a/dlls/mshtml/nsevents.c
++++ b/dlls/mshtml/nsevents.c
+@@ -147,6 +147,7 @@
+     HTMLDocumentNode *doc = This->This->doc;
+     HTMLInnerWindow *window;
+     nsresult nsres;
++    LONG locked;
+ 
+     if(!doc) {
+         WARN("NULL doc!\n");
+@@ -158,9 +159,9 @@
+     if(window)
+         IHTMLWindow2_AddRef(&window->base.IHTMLWindow2_iface);
+ 
+-    block_task_processing();
++    locked = block_task_processing();
+     nsres = This->handler(doc, event);
+-    unblock_task_processing();
++    unblock_task_processing(locked);
+ 
+     if(window)
+         IHTMLWindow2_Release(&window->base.IHTMLWindow2_iface);
+--- a/dlls/mshtml/task.c
++++ b/dlls/mshtml/task.c
+@@ -112,18 +112,14 @@
+     free(timer);
+ }
+ 
++static void arm_timer(thread_data_t*);
++
+ static void unblock_timers(thread_data_t *thread_data)
+ {
+     if(!thread_data->timer_blocked)
+         return;
+     thread_data->timer_blocked = FALSE;
+-
+-    if(!list_empty(&thread_data->timer_list)) {
+-        task_timer_t *timer = LIST_ENTRY(list_head(&thread_data->timer_list), task_timer_t, entry);
+-        DWORD tc = GetTickCount();
+-
+-        SetTimer(thread_data->thread_hwnd, TIMER_ID, timer->time > tc ? timer->time - tc : 0, NULL);
+-    }
++    arm_timer(thread_data);
+ }
+ 
+ void remove_target_tasks(LONG target)
+@@ -142,12 +138,7 @@
+             release_task_timer(thread_data->thread_hwnd, timer);
+     }
+ 
+-    if(!list_empty(&thread_data->timer_list) && !thread_data->tasks_locked && !thread_data->blocking_xhr) {
+-        DWORD tc = GetTickCount();
+-
+-        timer = LIST_ENTRY(list_head(&thread_data->timer_list), task_timer_t, entry);
+-        SetTimer(thread_data->thread_hwnd, TIMER_ID, timer->time > tc ? timer->time - tc : 0, NULL);
+-    }
++    arm_timer(thread_data);
+ 
+     LIST_FOR_EACH_SAFE(liter, ltmp, &thread_data->task_list) {
+         task = LIST_ENTRY(liter, task_t, entry);
+@@ -167,10 +158,69 @@
+     }
+ }
+ 
++static LONG task_target_magic = 0x10000000;
++
+ LONG get_task_target_magic(void)
+ {
+-    static LONG magic = 0x10000000;
+-    return InterlockedIncrement(&magic);
++    return InterlockedIncrement(&task_target_magic);
++}
++
++/* While a script handler, a script runner, a timer or a task runs, the tasks
++ * and timers of this thread wait, as in native, where no other script of a
++ * page runs while one of its scripts does. The handler may call into the
++ * host, and the host may show a modal dialog that hosts a new document and
++ * runs a nested message loop. That document must load meanwhile: native loads
++ * it, and its loading and its scripts are tasks and timers of the same
++ * thread. Let the tasks and timers of objects created after the innermost
++ * running handler began run while it waits; those of older objects still
++ * wait for it. Task targets are numbered in creation order. */
++static BOOL task_target_runnable(thread_data_t *thread_data, LONG target)
++{
++    return !thread_data->tasks_locked || target > thread_data->locked_magic;
++}
++
++static LONG lock_tasks(thread_data_t *thread_data)
++{
++    LONG prev = thread_data->locked_magic;
++
++    thread_data->locked_magic = ReadNoFence(&task_target_magic);
++    thread_data->tasks_locked++;
++    return prev;
++}
++
++static void unlock_tasks(thread_data_t *thread_data, LONG prev)
++{
++    thread_data->locked_magic = prev;
++    thread_data->tasks_locked--;
++    /* Objects that were waiting for the handler may run now, if only
++     * because an outer handler is still running. */
++    unblock_tasks_and_timers(thread_data);
++}
++
++LONG block_task_processing(void)
++{
++    return lock_tasks(get_thread_data(FALSE));
++}
++
++void unblock_task_processing(LONG prev)
++{
++    unlock_tasks(get_thread_data(FALSE), prev);
++}
++
++/* Arms the thread timer for the first timer that may run now. */
++static void arm_timer(thread_data_t *thread_data)
++{
++    task_timer_t *timer;
++    DWORD tc;
++
++    LIST_FOR_EACH_ENTRY(timer, &thread_data->timer_list, task_timer_t, entry) {
++        if(!thread_data->blocking_xhr && task_target_runnable(thread_data, timer->window->task_magic)) {
++            tc = GetTickCount();
++            SetTimer(thread_data->thread_hwnd, TIMER_ID, timer->time > tc ? timer->time - tc : 0, NULL);
++            return;
++        }
++        thread_data->timer_blocked = TRUE;
++    }
+ }
+ 
+ static BOOL queue_timer(thread_data_t *thread_data, task_timer_t *timer)
+@@ -226,12 +276,8 @@
+     IDispatch_AddRef(disp);
+     timer->disp = disp;
+ 
+-    if(queue_timer(thread_data, timer)) {
+-        if(thread_data->tasks_locked || thread_data->blocking_xhr)
+-            thread_data->timer_blocked = TRUE;
+-        else
+-            SetTimer(thread_data->thread_hwnd, TIMER_ID, msec, NULL);
+-    }
++    queue_timer(thread_data, timer);
++    arm_timer(thread_data);
+ 
+     *id = timer->id;
+     return S_OK;
+@@ -319,38 +365,31 @@
+ {
+     thread_data_t *thread_data;
+     enum timer_type timer_type;
++    task_timer_t *timer, *iter;
++    unsigned count, limit;
+     IDispatch *disp;
+-    DWORD tc;
+-    task_timer_t *timer=NULL, *last_timer;
++    LONG prev;
+ 
+     TRACE("\n");
+ 
+     thread_data = get_thread_data(FALSE);
+     assert(thread_data != NULL);
+ 
+-    if(list_empty(&thread_data->timer_list) || thread_data->tasks_locked || thread_data->blocking_xhr) {
+-        if(!list_empty(&thread_data->timer_list))
+-            thread_data->timer_blocked = TRUE;
+-        KillTimer(thread_data->thread_hwnd, TIMER_ID);
+-        return 0;
+-    }
+-
+-    thread_data->tasks_locked++;
+-    last_timer = LIST_ENTRY(list_tail(&thread_data->timer_list), task_timer_t, entry);
+-    do {
+-        tc = GetTickCount();
+-        if(timer == last_timer) {
+-            timer = LIST_ENTRY(list_head(&thread_data->timer_list), task_timer_t, entry);
+-            SetTimer(thread_data->thread_hwnd, TIMER_ID, timer->time>tc ? timer->time-tc : 0, NULL);
+-            goto done;
+-        }
+-
+-        timer = LIST_ENTRY(list_head(&thread_data->timer_list), task_timer_t, entry);
++    KillTimer(thread_data->thread_hwnd, TIMER_ID);
+ 
+-        if(timer->time > tc) {
+-            SetTimer(thread_data->thread_hwnd, TIMER_ID, timer->time-tc, NULL);
+-            goto done;
++    /* Each timer present now runs at most once, as an interval timer is
++     * queued again before its handler runs. */
++    limit = list_count(&thread_data->timer_list);
++    for(count = 0; count < limit && !thread_data->blocking_xhr; count++) {
++        timer = NULL;
++        LIST_FOR_EACH_ENTRY(iter, &thread_data->timer_list, task_timer_t, entry) {
++            if(task_target_runnable(thread_data, iter->window->task_magic)) {
++                timer = iter;
++                break;
++            }
+         }
++        if(!timer || timer->time > GetTickCount())
++            break;
+ 
+         disp = timer->disp;
+         IDispatch_AddRef(disp);
+@@ -363,17 +402,17 @@
+             release_task_timer(thread_data->thread_hwnd, timer);
+         }
+ 
++        prev = lock_tasks(thread_data);
+         call_timer_disp(disp, timer_type);
++        thread_data->locked_magic = prev;
++        thread_data->tasks_locked--;
+ 
+         IDispatch_Release(disp);
+-    }while(!list_empty(&thread_data->timer_list) && !thread_data->blocking_xhr);
+-
+-    if(!list_empty(&thread_data->timer_list))
+-        thread_data->timer_blocked = TRUE;
+-    KillTimer(thread_data->thread_hwnd, TIMER_ID);
++    }
+ 
+-done:
+-    if(!--thread_data->tasks_locked && (!list_empty(&thread_data->task_list) || !list_empty(&thread_data->event_task_list)))
++    thread_data->timer_blocked = FALSE;
++    arm_timer(thread_data);
++    if(!list_empty(&thread_data->task_list) || !list_empty(&thread_data->event_task_list))
+         PostMessageW(thread_data->thread_hwnd, WM_PROCESSTASK, 0, 0);
+     return 0;
+ }
+@@ -388,15 +427,24 @@
+         if(!thread_data)
+             return 0;
+ 
+-        while(!thread_data->tasks_locked) {
+-            struct list *head = list_head(&thread_data->task_list);
++        for(;;) {
++            struct list *head;
++            task_t *task = NULL, *iter;
++            LONG prev;
++
++            LIST_FOR_EACH_ENTRY(iter, &thread_data->task_list, task_t, entry) {
++                if(task_target_runnable(thread_data, iter->target_magic)) {
++                    task = iter;
++                    break;
++                }
++            }
+ 
+-            if(head) {
+-                task_t *task = LIST_ENTRY(head, task_t, entry);
++            if(task) {
+                 list_remove(&task->entry);
+-                thread_data->tasks_locked++;
++                prev = lock_tasks(thread_data);
+                 task->proc(task);
+-                if(!--thread_data->tasks_locked)
++                thread_data->locked_magic = prev;
++                if(!--thread_data->tasks_locked || thread_data->timer_blocked)
+                     unblock_timers(thread_data);
+                 task->destr(task);
+                 free(task);
+@@ -407,11 +455,13 @@
+             while((head = list_next(&thread_data->event_task_list, head))) {
+                 event_task_t *task = LIST_ENTRY(head, event_task_t, entry);
+ 
+-                if((!task->thread_blocked || !thread_data->blocking_xhr) && !task->window->blocking_depth) {
++                if(task_target_runnable(thread_data, task->target_magic) &&
++                   (!task->thread_blocked || !thread_data->blocking_xhr) && !task->window->blocking_depth) {
+                     unlink_event_task(task, thread_data);
+-                    thread_data->tasks_locked++;
++                    prev = lock_tasks(thread_data);
+                     task->proc(task);
+-                    if(!--thread_data->tasks_locked)
++                    thread_data->locked_magic = prev;
++                    if(!--thread_data->tasks_locked || thread_data->timer_blocked)
+                         unblock_timers(thread_data);
+                     release_event_task(task);
+                     break;
