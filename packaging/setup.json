@@ -1,12 +1,17 @@
 {
   "schema": 1,
-  "status": "pending",
-  "runtime": null,
+  "status": "ready",
+  "runtime": {
+    "version": "0.1.8-beta.1",
+    "url": "https://github.com/cavallaro88/powerbi-linux/releases/download/runtime-v0.1.8-beta.1/powerbi-linux-runtime-0.1.8-beta.1-x86_64.tar.xz",
+    "sha256": "76e7835d32b78f4eb322a8936e6799163ecc7b0636b9b233bda15b44d1de95c2",
+    "source_url": "https://github.com/cavallaro88/powerbi-linux/releases/download/runtime-v0.1.8-beta.1/powerbi-linux-source-runtime-0.1.8-beta.1.tar.gz",
+    "evidence_url": "https://github.com/cavallaro88/powerbi-linux/releases/download/runtime-v0.1.8-beta.1/release-evidence-beta.json"
+  },
   "powerbi": {
     "version": "2.160.1233.0",
     "sha256": "4d1086913bf1ba515d0208b4694f643e86bb2dbbe2765ecf4b5a189fc4ad1871",
     "url": "https://download.microsoft.com/download/8/8/0/880BCA75-79DD-466A-927D-1ABF1F5454B0/PBIDesktopSetup-2026-11_x64.exe",
     "download_page": "https://www.microsoft.com/pt-br/download/details.aspx?id=58494"
-  },
-  "reason": "Runtime 0.1.8-beta.1 is undergoing fresh-install and upgrade validation."
+  }
 }
