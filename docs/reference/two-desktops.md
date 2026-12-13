@@ -81,6 +81,7 @@ host at every `Present`, so its patch is unchanged.
 | Two QA Desktops (fixture and a copy) under a headless compositor, `--diagnostics` | No `direct publisher` line for the second Desktop; its window showed only the form background. The first Desktop delivered once after the second opened, then nothing | Both Desktops delivered for 90 seconds, and both windows' captures showed Desktop's full UI |
 | First Desktop ended with the second still open | | The second kept delivering (one diagnostic line every two seconds for a minute) |
 | `tools/test-modal-frames.py` | 3 passed | 3 passed |
+| Second report opened with File > Open, both Desktops tiled side by side on Hyprland (production host) | | Both windows drew their reports |
 
 The two Desktop rows ran on a QA install (runtime 0.1.7-local.15 with only
 `dcomp.dll` replaced by the corrected build) under a headless Weston at
