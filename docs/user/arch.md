@@ -17,21 +17,6 @@ opened a synthetic PBIP, refreshed through the UI, rendered the expected values
 and saved. The [Hyprland reference](../reference/hyprland.md) records the scope,
 the four Wine corrections this needed and what remains untested.
 
-## Runtime requirement
-
-The published runtime 0.1.6-beta.1 does **not** contain those corrections. With
-it, Desktop starts but its window stays blank on a desktop with more than one
-monitor. Until a runtime that includes them is published, build one from this
-source tree and pass it to setup:
-
-```bash
-python3 runtime/build.py --runtime-version 0.1.7-local.1
-```
-
-The build needs Docker or Podman and takes roughly half an hour on a 20-thread
-laptop; see [building](../development/build.md). It writes the archive and its
-`.sha256` to `dist/`.
-
 ## Install
 
 There is no published Arch package and no AUR entry. Build the package from a
@@ -51,12 +36,10 @@ sources.
 package does not run Wine or download Microsoft software. Do not install a system
 Wine package as a substitute for the project's managed runtime.
 
-Then install Desktop for your user, with the runtime you built:
+Install Desktop for your user with the runtime selected by the package.
 
 ```bash
-pbi-linux setup \
-  --runtime '/path/to/dist/powerbi-linux-runtime-0.1.7-local.1-x86_64.tar.xz' \
-  --runtime-sha256 'SHA256_FROM_THE_MATCHING_SHA256_FILE'
+pbi-linux setup
 ```
 
 Setup shows the selected versions, asks you to accept the terms, then downloads
@@ -101,7 +84,7 @@ or retaining a rollback snapshot. Back up important files yourself. See the
 [maintenance policy](updates.md).
 
 After pulling new sources, rebuild and reinstall with `makepkg -sif` again, then
-close Desktop and run `pbi-linux repair`. Updating the Linux package does not
+close Desktop and run `pbi-linux update` to apply the published runtime. Updating the Linux package does not
 reinstall or upgrade Desktop automatically. With a runtime you built yourself,
 use `pbi-linux update --runtime <archive> --runtime-sha256 <sha>` for a new
 build; a plain `pbi-linux update` refuses to replace it with the published

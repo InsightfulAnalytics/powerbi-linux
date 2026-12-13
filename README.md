@@ -53,7 +53,7 @@ sudo dnf install ./powerbi-linux-0.1.0-20.fc44.noarch.rpm
 > [!IMPORTANT]
 > **`pbi-linux setup` installs the rest.** It downloads and verifies the published runtime (with its matching source and evidence), WebView2 and .NET, and the pinned Power BI installer from Microsoft. You accept the terms and wait; installing the RPM alone does not install Power BI Desktop.
 
-Microsoft's [official Power BI Desktop download](https://www.microsoft.com/pt-br/download/details.aspx?id=58494) provides `PBIDesktopSetup_x64.exe`. **The source tree now targets exactly 2.160.1151.0**, served at the configured address when checked on November 24, 2026. Published releases pinning older builds still fail the installer checksum against that address. Exact **2.159.1231.0**, **2.159.883.0** and **2.158.1177.0** installers remain accepted as local inputs by the source tree; other hashes are rejected. [The 2.160 assessment](docs/reference/powerbi-2.160.md) separates recipe validation from native/release acceptance. WebView2 and .NET are prepared by setup; you do not need to choose or install those components yourself.
+The source tree targets **Power BI Desktop 2.160.1233.0**. Setup downloads the November installer from Microsoft’s versioned address and verifies its SHA-256 before provisioning. The CLI also accepts exact local installers for **2.160.1151.0**, **2.159.1231.0**, **2.159.883.0** and **2.158.1177.0**. Existing installations keep their Desktop version during maintenance. [November installer and recipe checks](docs/reference/powerbi-2.160.1233-assessment.json)
 
 ### How long does setup take?
 

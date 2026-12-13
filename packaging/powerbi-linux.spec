@@ -1,6 +1,6 @@
 Name:           powerbi-linux
 Version:        0.1.0
-Release:        20%{?dist}
+Release:        21%{?dist}
 Summary:        Community Power BI Desktop compatibility tools for Fedora
 License:        GPL-3.0-or-later AND LGPL-2.1-or-later AND Zlib
 Source0:        %{name}-%{version}.tar.gz
@@ -72,6 +72,8 @@ find %{buildroot} -type d -name __pycache__ -prune -exec rm -rf {} +
 %{_datadir}/icons/hicolor/scalable/apps/powerbi-linux.svg
 
 %changelog
+* Sat Dec 12 2026 Project maintainers - 0.1.0-21
+- Integrate report formatting, fonts, modal windows and concurrent Desktop fixes.
 * Tue Oct 27 2026 Project maintainers - 0.1.0-19
 - Ship the 0.1.0-19 beta CLI pinned to Runtime 0.1.6-beta.1 binary, source and
   evidence with fixed SHA-256 values; exact-archive certification gaps remain.
