@@ -33,5 +33,8 @@
     "version": "2.160.1233.0",
     "sha256": "4d1086913bf1ba515d0208b4694f643e86bb2dbbe2765ecf4b5a189fc4ad1871",
     "url": "https://download.microsoft.com/download/8/8/0/880BCA75-79DD-466A-927D-1ABF1F5454B0/PBIDesktopSetup-2026-11_x64.exe"
-  }
+  },
+  "installer_bytes": 720272112,
+  "download_verification": "Downloaded both the monthly November x64 installer and the unversioned Microsoft installer on December 12, 2026. Both had the recorded SHA-256.",
+  "native_options_verification": "Read the transformed 2.160.1151.0 and 2.160.1233.0 UI assemblies with dnlib. The resolved StartResize and CreateParams methods, offsets and referenced member identities matched."
 }
