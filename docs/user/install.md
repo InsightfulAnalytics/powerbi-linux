@@ -13,7 +13,7 @@ Allow approximately **9 GiB for Power BI**, plus its compatibility components, d
 
 ## Release availability
 
-**RPM 0.1.0-20 is the current published beta** and enables automatic downloads. `pbi-linux setup` selects Power BI Desktop **2.160.1151.0** and the published runtime **0.1.7-pr-integration.1**, together with its corresponding sources and technical evidence. The [Ubuntu/Debian DEB](debian-ubuntu.md) provides the same guided setup.
+**RPM 0.1.0-21 is the current published beta** and enables automatic downloads. `pbi-linux setup` selects Power BI Desktop **2.160.1233.0** and runtime **0.1.8-beta.1**. The [runtime release](https://github.com/cavallaro88/powerbi-linux/releases/tag/runtime-v0.1.8-beta.1) includes corresponding sources and test results. The [Ubuntu/Debian DEB](debian-ubuntu.md) provides the same guided setup.
 
 Earlier published previews (RPM 12–13) need explicit local inputs, and their runtime releases contain source recipes, not compiled packages. Installing such an RPM alone does not install Power BI Desktop.
 
@@ -21,17 +21,26 @@ The manual route remains available: see the [developer installation contract](..
 
 ## 1. Install the project tools
 
-Download the binary `.noarch.rpm` from [Releases](https://github.com/cavallaro88/powerbi-linux/releases/tag/v0.1.0-20). The `.src.rpm` is for developers. Open a terminal in the download folder and run, replacing the filename with the package you downloaded:
+Download the binary `.noarch.rpm` from [Releases](https://github.com/cavallaro88/powerbi-linux/releases/tag/v0.1.0-21). The `.src.rpm` is for developers. Open a terminal in the download folder and run, replacing the filename with the package you downloaded:
 
 ```bash
-sudo dnf install ./powerbi-linux-0.1.0-20.fc44.noarch.rpm
+sudo dnf install ./powerbi-linux-0.1.0-21.fc44.noarch.rpm
 ```
 
 DNF installs the Linux dependencies. The project tools install Power BI separately for your user.
 
-## 2. Run setup
+## 2. Set up or update your installation
 
-The CLI provides this guided command:
+**Already using Power BI Linux?** Close Desktop and back up your reports. After installing the RPM above, run the following commands as your normal user.
+
+```bash
+pbi-linux update
+pbi-linux doctor
+```
+
+Update applies the new runtime and compatibility fixes to your existing Desktop version. If you deliberately want to replace a locally built runtime, use `pbi-linux update --published`. See the [update guide](updates.md).
+
+**First installation?** Run guided setup as your normal user.
 
 ```bash
 pbi-linux setup

@@ -9,23 +9,23 @@
 
 ## Install
 
-The published **0.1.0-20 beta** supports Ubuntu 24.04/26.04 and Debian 13
+The published **0.1.0-21 beta** supports Ubuntu 24.04/26.04 and Debian 13
 experimentally. Download these two files into the same directory:
 
-- [powerbi-linux_0.1.0-20.experimental1_amd64.deb](https://github.com/cavallaro88/powerbi-linux/releases/download/v0.1.0-20/powerbi-linux_0.1.0-20.experimental1_amd64.deb)
-- [SHA256SUMS](https://github.com/cavallaro88/powerbi-linux/releases/download/v0.1.0-20/SHA256SUMS)
+- [powerbi-linux_0.1.0-21.experimental1_amd64.deb](https://github.com/cavallaro88/powerbi-linux/releases/download/v0.1.0-21/powerbi-linux_0.1.0-21.experimental1_amd64.deb)
+- [SHA256SUMS](https://github.com/cavallaro88/powerbi-linux/releases/download/v0.1.0-21/SHA256SUMS)
 
-The [release page](https://github.com/cavallaro88/powerbi-linux/releases/tag/v0.1.0-20)
+The [release page](https://github.com/cavallaro88/powerbi-linux/releases/tag/v0.1.0-21)
 also provides corresponding project sources and provenance. The downloaded DEB
 filename uses `.experimental1`; its internal package version is
-`0.1.0-20~experimental1`.
+`0.1.0-21~experimental1`.
 
 From the download directory, verify the files before installing:
 
 ```bash
 sha256sum --check --ignore-missing SHA256SUMS
 sudo apt update
-sudo apt install ./powerbi-linux_0.1.0-20.experimental1_amd64.deb
+sudo apt install ./powerbi-linux_0.1.0-21.experimental1_amd64.deb
 pbi-linux setup
 ```
 
@@ -33,7 +33,7 @@ The checksum check must report `OK` for the DEB. `--ignore-missing` skips the
 other release assets listed in SHA256SUMS that you did not download.
 
 Automatic setup is available in this release. It selects **Power BI Desktop
-2.160.1151.0**, runtime **0.1.7-pr-integration.1**, WebView2 and .NET; you do not
+2.160.1233.0**, runtime **0.1.8-beta.1**, WebView2 and .NET; you do not
 need to build or select those components yourself.
 
 APT resolves Linux dependencies; setup separately downloads and verifies the
@@ -77,7 +77,7 @@ For an existing installation, close Power BI, download and verify the release
 files as above, then update the tools and managed runtime:
 
 ```bash
-sudo apt install ./powerbi-linux_0.1.0-20.experimental1_amd64.deb
+sudo apt install ./powerbi-linux_0.1.0-21.experimental1_amd64.deb
 pbi-linux update
 pbi-linux doctor
 ```
