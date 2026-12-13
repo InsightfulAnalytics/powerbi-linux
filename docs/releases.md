@@ -1,5 +1,13 @@
 # Development releases
 
+The current published preview is [0.1.0-21](https://github.com/cavallaro88/powerbi-linux/releases/tag/v0.1.0-21),
+paired with [Runtime 0.1.8-beta.1](https://github.com/cavallaro88/powerbi-linux/releases/tag/runtime-v0.1.8-beta.1).
+Fresh installations use Desktop 2.160.1233.0. Existing profiles keep their Desktop version during the runtime update.
+All entries are **prereleases**, with dated, version-specific changelogs.
+Access follows the GitHub repository visibility. No stable release is certified.
+
+## Historical local candidates
+
 Local candidates are prepared in the source tree and have not been published as
 new GitHub releases:
 
@@ -8,14 +16,8 @@ new GitHub releases:
 - [RPM 15 — local Options interaction fixes](releases/v0.1.0-15.md)
 - [RPM 14 — local guided setup and documentation candidate](releases/v0.1.0-14.md)
 
-The current published preview is [0.1.0-20](https://github.com/cavallaro88/powerbi-linux/releases/tag/v0.1.0-20),
-a beta pinned to [Runtime 0.1.7](https://github.com/cavallaro88/powerbi-linux/releases/tag/runtime-v0.1.7-pr-integration.1).
-Exact-archive certification gaps remain recorded in that runtime evidence.
-All entries are **prereleases**, with dated, version-specific changelogs.
-Access follows the GitHub repository visibility. No stable release is certified.
-
 [RPM 14](releases/v0.1.0-14.md) adds the guided setup and documentation work, not a
-published replacement. Automatic installation uses the published
+published replacement. Revision 18 introduced automatic installation with the published
 [Runtime 0.1.5](releases/runtime-v0.1.5.md) archive, which includes the runtime
 binary, the complete corresponding source and exact-archive evidence; its
 two-hour soak remains pending.
@@ -31,7 +33,7 @@ a repair.
 
 Published revisions include the original binary RPM, its source RPM, `SHA256SUMS`
 and `SOURCE-PROVENANCE.json`. No Microsoft installers, populated prefixes or reports
-are attached. Use RPM 18 for current testing.
+are attached. Use the current preview for new installations.
 
 Older alpha assets were withdrawn from GitHub Releases: RPM 1–11 and runtime
 recipes 0.1.0–0.1.3 no longer host downloads. Their source snapshots remain at
@@ -40,6 +42,7 @@ the corresponding tags, and their artifact digests remain in the
 
 | Revision | Version notes | Downloads |
 |---|---|---|
+| 0.1.0-21 | [Changelog](releases/v0.1.0-21.md) | [Downloads](https://github.com/cavallaro88/powerbi-linux/releases/tag/v0.1.0-21) |
 | 0.1.0-20 | [Changelog](releases/v0.1.0-20.md) | [Downloads](https://github.com/cavallaro88/powerbi-linux/releases/tag/v0.1.0-20) |
 | 0.1.0-19 | [Changelog](releases/v0.1.0-19.md) | [Downloads](https://github.com/cavallaro88/powerbi-linux/releases/tag/v0.1.0-19) |
 | 0.1.0-18 | [Changelog](releases/v0.1.0-18.md) | [Downloads](https://github.com/cavallaro88/powerbi-linux/releases/tag/v0.1.0-18) |
@@ -67,8 +70,11 @@ and exact-archive evidence. The recipe tarballs cannot be passed to
 [the build guide](development/build.md); full release validation and corresponding-source
 publication remain required before distributing runtime binaries.
 
-| Version | Version notes | Source recipe |
+| Version | Version notes | Downloads |
 |---|---|---|
+| 0.1.8-beta.1 | [Changelog](releases/runtime-v0.1.8-beta.1.md) | [Binary, source and evidence](https://github.com/cavallaro88/powerbi-linux/releases/tag/runtime-v0.1.8-beta.1) |
+| 0.1.7-pr-integration.1 | [Changelog](releases/runtime-v0.1.7-pr-integration.1.md) | [Binary, source and evidence](https://github.com/cavallaro88/powerbi-linux/releases/tag/runtime-v0.1.7-pr-integration.1) |
+| 0.1.6-beta.1 | [Changelog](releases/runtime-v0.1.6-beta.1.md) | [Binary, source and evidence](https://github.com/cavallaro88/powerbi-linux/releases/tag/runtime-v0.1.6-beta.1) |
 | 0.1.5 | [Changelog](releases/runtime-v0.1.5.md) | [Binary, source and evidence](https://github.com/cavallaro88/powerbi-linux/releases/tag/runtime-v0.1.5) |
 | 0.1.4 | [Changelog](releases/runtime-v0.1.4.md) | [Source](https://github.com/cavallaro88/powerbi-linux/releases/tag/runtime-v0.1.4) |
 | 0.1.3 | [Changelog](releases/runtime-v0.1.3.md) | Withdrawn recipe |

@@ -13,6 +13,6 @@
 | Publish a report | [Publishing](publishing.md) |
 | Add a database provider | [Connectors](connectors.md) |
 | Adjust optional resource limits | [Resources](resources.md) |
-| Understand updates | [Updates](updates.md) |
+| Update an existing installation | [Update guide](updates.md) |
 
 Downloads are listed in [Releases](../releases.md). Engineering investigations and detailed test evidence live in [Technical reference](../reference/README.md).
