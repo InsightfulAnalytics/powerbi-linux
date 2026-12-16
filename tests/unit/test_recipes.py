@@ -23,7 +23,9 @@ class VersionedRecipeTests(unittest.TestCase):
     def test_only_the_default_recipe_has_a_download(self):
         # The unversioned Microsoft URL is replaced in place by each build.
         lock = common.read_json(Path(__file__).resolve().parents[2] / 'runtime/sources.lock.json')
-        self.assertEqual(lock['powerbi'], recipes.powerbi('2.160.1151.0'))
+        self.assertEqual(lock['powerbi'], recipes.powerbi('2.160.1233.0'))
+        self.assertNotIn('url', recipes.powerbi('2.161.732.0'))
+        self.assertNotIn('url', recipes.powerbi('2.160.1151.0'))
         self.assertNotIn('url', recipes.powerbi('2.159.1231.0'))
         self.assertNotIn('url', recipes.powerbi('2.159.883.0'))
         self.assertNotIn('url', recipes.powerbi('2.158.1177.0'))
@@ -76,7 +78,8 @@ class VersionedRecipeTests(unittest.TestCase):
 
     def test_supported_builds_reject_each_others_files(self):
         windows = 'Microsoft.PowerBI.Client.Windows.dll'
-        names = ('ORIGINALS', 'CURRENT_ORIGINALS', 'ORIGINALS_2159_1231', 'ORIGINALS_2160')
+        names = ('ORIGINALS', 'CURRENT_ORIGINALS', 'ORIGINALS_2159_1231', 'ORIGINALS_2160', 'ORIGINALS_2160_1233',
+                 'ORIGINALS_2161')
         for selected, other in permutations(names, 2):
             with self.subTest(selected=selected, other=other), tempfile.TemporaryDirectory() as directory:
                 prefix = Path(directory)

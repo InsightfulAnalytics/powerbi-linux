@@ -6,12 +6,16 @@ from pathlib import Path
 from .common import Error
 
 BASELINES = {
+    '34272223c404a56b505222dd676dd0e912dfd5b3c63a4d0426f8929271865bbd': ('2.161.732.0', -1193),
+    'a2f95a0cfdc812daf3585f6a0aeb267eee370ef44266c5ae877d1998516afa69': ('2.160.1233.0', -704),
     'a700f3e4b37e586d5529518176573ad62c88c79fe76525a46d0a437b23d0a855': ('2.158.1177.0', 0),
     'a2c3db990ed08e371356aec9055d9d46026978413472512873385593917e6c94': ('2.159.883.0', 256),
     '072a113c12b0cfb170e8ab00eb3e05a58237d2581ac9c479e9e4c858667d7749': ('2.159.1231.0', 328),
     '9196e9d2c56a0ab88ff898d52604558cdc7b468a5407b18652c76dc158932cd6': ('2.160.1151.0', -704),
 }
 PATCHED = {
+    '2.161.732.0': 'ccd9112b5643e5e4f09d4c92d9ac361ec2237246fc2980aa9e5b063bd00d7d3c',
+    '2.160.1233.0': '8efc04be20c817e72eea728a3283963f2b2aa565f1793fa00f0cb4ac50b32b39',
     '2.158.1177.0': '4b83723847d64750786289d7eb86c23e40a2b5f276f3ef5b9e58652b1872a560',
     '2.159.883.0': '5bf9af170da38c355ab2c3350651e5fed4a3321f3144af7d0ec77a80e4bd4220',
     '2.159.1231.0': '3b0639cf526493de18e7d088561f0bfcbb7a528917b4c3e1424ec8637ac260c1',
@@ -67,6 +71,14 @@ def _transform_resources(source, delta):
 # IsResizable flag. Other dialogs keep their styles. The relocated fat getter
 # header is four-byte aligned; its body has no locals and a maximum stack of four.
 _NATIVE = {
+    # 2.161.732.0: the same resolved instructions again. Only three tokens moved:
+    # ReleaseCaptureAndSendButtonDownMessage 0x060018d0, get_IsResizable
+    # 0x060018b2 and the 'SettingsDialog' user string 0x70081acc. The getter
+    # still occupies the aligned slot 44 bytes into the compacted method.
+    -1193: (285628,
+        '01d21f5d5765f2c997432a146ecfb6481b221ac50f564707f701c677c9afe85b',
+        bytes.fromhex('aa031d350b02031f0a5828d01800062a280400000a72140a0470038ce6040002282300000a738d04000a7a000330040045000000000000000228290a000a25256f2a0a000a2000000200606f2b0a000a0228b21800062c2402284809000a72cc1a087028ca00000a2c1225256fa40a000a2000000400606fa50a000a2a00000000'),
+        (103821068, 277167, 293352)),
     # 2.160.1151.0: identical StartResize/getter behavior, with member and user
     # string tokens resolved against this build's original metadata. The getter
     # still occupies the aligned slot 44 bytes into the compacted method.

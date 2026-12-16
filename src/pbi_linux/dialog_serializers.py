@@ -28,6 +28,8 @@ from .common import Error
 # The complete Microsoft.Mashup.Client.UI.dll of each build after
 # legacy_html.patch_ui and this module.
 UI_PATCHED_SHA256 = {
+    '2.161.732.0': '9cd891d9b590a87878f6dc88008067777004ea7c8cab55bcb65bd388f7d4b786',
+    '2.160.1233.0': 'aee6460ec879cacfa5b502db85ab8d97a4c02b7bf033f6314104bb97c73d15cd',
     '2.159.1231.0': '1ecad1e587dad994d2a48e024c3fb3ba71d1be655cdacc448608a306e6dd0c62',
     '2.160.1151.0': 'e6fb874fd98437dedf2a1cf5187d3532754241adf520354087cabc7b1773677f',
 }

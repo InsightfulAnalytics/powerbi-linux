@@ -20,7 +20,17 @@ POWERBI = {
     '2.160.1151.0': {
         'version': '2.160.1151.0',
         'sha256': '89ace9881d43a350e205c93da9681a8211a521b2ccd63211e1baf6020efdcb85',
-        'url': 'https://download.microsoft.com/download/8/8/0/880bca75-79dd-466a-927d-1abf1f5454b0/PBIDesktopSetup_x64.exe',
+    },
+    '2.160.1233.0': {
+        'version': '2.160.1233.0',
+        'sha256': '4d1086913bf1ba515d0208b4694f643e86bb2dbbe2765ecf4b5a189fc4ad1871',
+        'url': 'https://download.microsoft.com/download/8/8/0/880BCA75-79DD-466A-927D-1ABF1F5454B0/PBIDesktopSetup-2026-11_x64.exe',
+    },
+    # December 2026. Accepted as an exact local installer; the default download
+    # stays 2.160.1233.0 until a release pins this build.
+    '2.161.732.0': {
+        'version': '2.161.732.0',
+        'sha256': 'bead7c4e7a3228b919be43c30100dd9d6c58c20ad3518a268d4cfacb4cc2a09c',
     },
 }
 

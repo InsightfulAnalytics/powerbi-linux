@@ -34,18 +34,34 @@ ORIGINALS_2160 = {
     'msmdsrv.exe': '81b10be9ef3245c9f39647b75c92315007bf59726dbab74f7d49f309392a97bf',
     'Microsoft.Mashup.Client.UI.dll': legacy_html.UI_2160_ORIGINAL_SHA256,
 }
+ORIGINALS_2160_1233 = {
+    'Microsoft.PowerBI.Client.Shared.dll': 'c4400a29241e9b25003f3a1ae8dc6e21e2be32d2c9cb89dddb4276e96b8f6a9d',
+    'Microsoft.PowerBI.Client.Windows.dll': '20356063c4f951b9b48fadfeb0f7d385e2ec18bc068fe03e8a4a0117ac685524',
+    'msmdsrv.exe': ORIGINALS_2160['msmdsrv.exe'],
+    'Microsoft.Mashup.Client.UI.dll': legacy_html.UI_2160_1233_ORIGINAL_SHA256,
+}
+# 2.161.732.0 (December 2026) rebuilt all four files.
+ORIGINALS_2161 = {
+    'Microsoft.PowerBI.Client.Shared.dll': '089e8279556d9624f2b6671e9e977f37332b884f79baaeafb023132f222ffcd5',
+    'Microsoft.PowerBI.Client.Windows.dll': 'd7e70eea9888bfb59543d205c3ef185359e152119a83fc8a54568d0803953d27',
+    'msmdsrv.exe': '9b5a2cd85948a6d98e9264e446bd078fe591e2f298961bfa314f64125ef79f2c',
+    'Microsoft.Mashup.Client.UI.dll': legacy_html.UI_2161_ORIGINAL_SHA256,
+}
 # The exact PBIDesktop.exe.config each build installs. 2.158.1177.0 and
 # 2.159.883.0 can no longer be downloaded to check theirs, so their
 # configuration stays as installed and launch names the manager instead.
 CONFIG_ORIGINALS = {
+    '2.161.732.0': '4bc806988b7aa2780e1e4e20043ee7d089f950105888e1585265882b5b257158',
+    '2.160.1233.0': 'd9933f4a2e187e24f6bdad1a99aba54220723c759c0bb458fdf7940577251d3a',
     '2.159.1231.0': '1e6ddfd4196e6b8b6accef7fb2d0c21a7bf53daf1199d17059c3856291c60109',
     '2.160.1151.0': 'd9933f4a2e187e24f6bdad1a99aba54220723c759c0bb458fdf7940577251d3a',
 }
 RECIPES = {'2.158.1177.0': ORIGINALS, '2.159.883.0': CURRENT_ORIGINALS,
-           '2.159.1231.0': ORIGINALS_2159_1231, '2.160.1151.0': ORIGINALS_2160}
+           '2.159.1231.0': ORIGINALS_2159_1231, '2.160.1151.0': ORIGINALS_2160,
+           '2.160.1233.0': ORIGINALS_2160_1233, '2.161.732.0': ORIGINALS_2161}
 # Builds whose assemblies were available to verify the shared dialog
 # serializers, the Options show call and the Auto recovery dialog against.
-DIALOG_RECIPES = ('2.159.1231.0', '2.160.1151.0')
+DIALOG_RECIPES = ('2.159.1231.0', '2.160.1151.0', '2.160.1233.0', '2.161.732.0')
 
 
 def ui_patched_hash(version):
@@ -57,6 +73,10 @@ def ui_patched_hash(version):
 
 def config_original(originals):
     """The verified original PBIDesktop.exe.config checksum for a recipe, or None."""
+    if originals is ORIGINALS_2161:
+        return CONFIG_ORIGINALS['2.161.732.0']
+    if originals is ORIGINALS_2160_1233:
+        return CONFIG_ORIGINALS['2.160.1233.0']
     if originals is ORIGINALS_2160:
         return CONFIG_ORIGINALS['2.160.1151.0']
     if originals is ORIGINALS_2159_1231:
@@ -66,7 +86,7 @@ def config_original(originals):
 
 def originals_for(desktop_sha256):
     """Select one complete recipe from the exact Desktop assembly; 2.158 otherwise."""
-    for recipe in (ORIGINALS_2160, ORIGINALS_2159_1231, CURRENT_ORIGINALS):
+    for recipe in (ORIGINALS_2161, ORIGINALS_2160_1233, ORIGINALS_2160, ORIGINALS_2159_1231, CURRENT_ORIGINALS):
         if recipe['Microsoft.PowerBI.Client.Windows.dll'] == desktop_sha256:
             return recipe
     return ORIGINALS
@@ -190,6 +210,9 @@ def self_token(source):
         ORIGINALS_2160['msmdsrv.exe']: (
             1694964, 'ff154e1d2002488bc8ff15fd292002', 47786518,
             'afb47caa540181e90d44ec0570b5e8b19a83fa2f17e5d6bd768d00227269d1e5'),
+        ORIGINALS_2161['msmdsrv.exe']: (
+            1949572, 'ff15b6fa1c02488bc8ff1555081d02', 47821468,
+            'ac2d1fdc03c4e433e23942bb8de3f6ca263a77555f746a83b148a6af520a9404'),
     }
     sha = hashlib.sha256(source).hexdigest()
     if sha in builds:
@@ -239,7 +262,8 @@ def install(prefix, runtime, log):
     if not ui_source.exists():
         ui_source = bin_dir / ui_name
     patched_ui = legacy_html.patch_ui(ui_source.read_bytes())
-    dialogs = any(originals is recipe for recipe in (ORIGINALS_2159_1231, ORIGINALS_2160))
+    dialogs = any(originals is recipe for recipe in (ORIGINALS_2159_1231, ORIGINALS_2160, ORIGINALS_2160_1233,
+                                                    ORIGINALS_2161))
     if dialogs:
         patched_ui = options_show.patch_ui(dialog_serializers.patch_ui(patched_ui))
     windows_name = 'Microsoft.PowerBI.Client.Windows.dll'

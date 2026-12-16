@@ -200,6 +200,19 @@ def copies(bundle):
     return result
 
 
+def managed_font_or_missing(path):
+    if path.is_symlink():
+        return False
+    try:
+        if not path.exists():
+            return True
+        if not path.is_file():
+            return False
+        return COPY_MARK in (english_name(path.read_bytes(), 3) or '')
+    except (OSError, Error, struct.error):
+        return False
+
+
 def install(prefix, register):
     """Install Segoe UI for DirectWrite; register(value, file) writes one Fonts key value.
 
@@ -212,7 +225,10 @@ def install(prefix, register):
     fonts = Path(prefix) / FONTS
     fonts.mkdir(parents=True, exist_ok=True)
     for target, value, data in faces:
-        (fonts / target).write_bytes(data)
+        path = fonts / target
+        if not managed_font_or_missing(path):
+            continue
+        path.write_bytes(data)
         register(value, target)
     return True
 
@@ -262,10 +278,7 @@ def install_metric_copies(prefix, register, find=host_font_files):
     written = []
     for target, value, data in metric_copies(find):
         path = fonts / target
-        try:
-            if path.exists() and COPY_MARK not in (english_name(path.read_bytes(), 3) or ''):
-                continue
-        except (OSError, Error):
+        if not managed_font_or_missing(path):
             continue
         fonts.mkdir(parents=True, exist_ok=True)
         path.write_bytes(data)

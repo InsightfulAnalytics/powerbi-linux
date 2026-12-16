@@ -35,38 +35,31 @@ The project combines installation and recovery tools with targeted compatibility
 
 These results apply to their recorded versions and test cases. They do not certify every report, connector or newer release. The [short compatibility guide](docs/user/known-issues.md) explains the practical limits.
 
-## Install
+## Install or update
 
-**Ubuntu / Debian (experimental):** use the [DEB installation guide](docs/user/debian-ubuntu.md).
-
-**Arch Linux / Omarchy (experimental):** use the [Arch guide](docs/user/arch.md); it needs a locally built runtime.
-
-This does not expand Fedora's validation claims to other distributions or apply
-any resource preset. The instructions below are for the published Fedora RPM.
-
-Download the recommended **binary RPM** from [Releases](https://github.com/cavallaro88/powerbi-linux/releases/tag/v0.1.0-20), then install it using DNF. The `.src.rpm` is for developers.
+On **Fedora 44 x86_64 with Wayland**, download the binary RPM from the
+[0.1.0-21 beta release](https://github.com/cavallaro88/powerbi-linux/releases/tag/v0.1.0-21).
+Open a terminal in the download directory and install the package.
 
 ```bash
-sudo dnf install ./powerbi-linux-0.1.0-20.fc44.noarch.rpm
+sudo dnf install ./powerbi-linux-0.1.0-21.fc44.noarch.rpm
 ```
 
-> [!IMPORTANT]
-> **`pbi-linux setup` installs the rest.** It downloads and verifies the published runtime (with its matching source and evidence), WebView2 and .NET, and the pinned Power BI installer from Microsoft. You accept the terms and wait; installing the RPM alone does not install Power BI Desktop.
+| Your installation | What to do next |
+| --- | --- |
+| First installation | Run `pbi-linux setup` as your normal user. It asks you to accept the terms, then downloads and verifies Power BI Desktop **2.160.1233.0**, runtime **0.1.8-beta.1**, WebView2 and .NET. |
+| Already using Power BI Linux | Close Desktop, back up your reports and run `pbi-linux update` as your normal user. It applies the runtime and compatibility fixes to your existing Desktop version. |
 
-Microsoft's [official Power BI Desktop download](https://www.microsoft.com/pt-br/download/details.aspx?id=58494) provides `PBIDesktopSetup_x64.exe`. **The source tree now targets exactly 2.160.1151.0**, served at the configured address when checked on November 24, 2026. Published releases pinning older builds still fail the installer checksum against that address. Exact **2.159.1231.0**, **2.159.883.0** and **2.158.1177.0** installers remain accepted as local inputs by the source tree; other hashes are rejected. [The 2.160 assessment](docs/reference/powerbi-2.160.md) separates recipe validation from native/release acceptance. WebView2 and .NET are prepared by setup; you do not need to choose or install those components yourself.
+Run `pbi-linux doctor` to check the result. For local installers or custom runtime builds, see the [installation guide](docs/user/install.md) and the [update guide](docs/user/updates.md).
+
+Experimental packages are also available for [Ubuntu and Debian](docs/user/debian-ubuntu.md). On [Arch Linux and Omarchy](docs/user/arch.md), build the launcher package with `makepkg`. Guided setup downloads the published runtime.
 
 ### How long does setup take?
 
-Allow **several minutes, plus download time**. One complete local setup of Power BI
-2.159.883.0 with runtime 0.1.5 took about **6 minutes 16 seconds** (375.97 seconds
-recorded) with prerequisite
-downloads already cached. This is a reference measurement, not a time limit;
-slower hardware, storage or network connections can take longer.
-
-**The .NET and Power BI installers run silently and can spend several minutes
-without printing anything in the terminal.** Silence alone does not mean setup
-has frozen. The CLI warns before these stages; wait for completion or an explicit
-error rather than closing the terminal just because no new lines appear.
+Allow several minutes for installation, plus download time. The Microsoft .NET
+and Desktop installers can run for several minutes without printing progress.
+Keep the terminal open until setup reports completion or an error. If setup
+is interrupted, repeat the command with the same inputs to resume completed stages.
 
 ## Everyday use
 

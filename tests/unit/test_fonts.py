@@ -120,6 +120,25 @@ class InstallTests(unittest.TestCase):
             self.assertEqual(installed, sorted(target for _, target, *_ in fonts.FACES))
             self.assertEqual(names((Path(root) / fonts.FONTS / 'seguisb.ttf').read_bytes())[16], 'Segoe UI')
 
+    def test_existing_segoe_and_symlink_are_preserved_on_repair(self):
+        with tempfile.TemporaryDirectory() as root:
+            _, known = self.bundle(root)
+            directory = Path(root) / fonts.FONTS
+            directory.mkdir(parents=True)
+            original = synthetic_font(family='Segoe UI')
+            existing = directory / 'segoeui.ttf'
+            existing.write_bytes(original)
+            linked = directory / 'segoeuib.ttf'
+            linked.symlink_to(directory / 'absent-font')
+            with mock.patch.dict(fonts.KNOWN_SOURCES, known):
+                for _ in range(2):
+                    registered = []
+                    fonts.install(root, lambda value, target: registered.append(target))
+                    self.assertEqual(registered, [face[1] for face in fonts.FACES[2:]])
+            self.assertEqual(existing.read_bytes(), original)
+            self.assertTrue(linked.is_symlink())
+            self.assertFalse(linked.exists())
+
     def test_unknown_or_missing_sources_change_nothing(self):
         for damage in ('unknown', 'missing'):
             with self.subTest(damage), tempfile.TemporaryDirectory() as root:
