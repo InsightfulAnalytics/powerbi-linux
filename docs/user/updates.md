@@ -1,4 +1,13 @@
-# Updates and Wine tray notifications
+# Update an existing installation
+
+1. Close Power BI Desktop and back up your reports. For a PBIP project, copy the complete project directory.
+2. Install the new launcher package for [Fedora](install.md), [Debian or Ubuntu](debian-ubuntu.md), or [Arch Linux or Omarchy](arch.md).
+3. Run `pbi-linux update` as your normal user. It downloads the pinned runtime, verifies its checksum and applies the fixes to your installed Desktop version.
+4. Run `pbi-linux doctor` and reopen a report.
+
+If you built your own runtime, use `pbi-linux repair` to keep it and reapply the installed launcher's fixes. Use `pbi-linux update --published` if you want to switch to the published runtime.
+
+## Desktop update notifications
 
 The compatibility recipe pins Desktop, WebView2, Wine and the patches to tested
 versions. Setup and repair disable Desktop's update notifications using Microsoft's

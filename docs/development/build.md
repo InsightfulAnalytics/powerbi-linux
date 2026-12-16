@@ -1,10 +1,9 @@
 # Build from a clean source tree
 
-The current recipe defaults to runtime **0.1.7-pr-integration.1** (`--runtime-version 0.1.7-pr-integration.1`), with
-the Power BI 2.160.1151.0 installer pin and the existing reviewed Wine/DXVK patches.
-The complete corresponding sources for the published archive retain its exact
-original build inputs. CLI revision 20 selects the newer Desktop recipe and WinRT
-shim independently. See [the current assessment](../reference/powerbi-2.160.md).
+The current recipe builds **0.1.8-beta.1** with the Power BI Desktop
+2.160.1233.0 installer pin and the reviewed Wine/DXVK patches. The runtime
+release includes the corresponding sources. The CLI selects the recipe for
+each installed Desktop version. See the [November installer assessment](../reference/powerbi-2.160.1233-assessment.json).
 
 The historical **0.1.4** source recipe includes the modal/popup, signed-Int64 HTML, cursor and normal Wayland resize corrections.
 The latest full 0.1.4 recipe has not yet been built; the private PaperWM candidate
@@ -115,7 +114,7 @@ python3 tools/build-deb.py --local
 python3 tools/build-deb.py --stage-only /path/to/new-staging-directory
 ```
 
-Outputs are `build/deb/powerbi-linux_0.1.0-20~experimental1_amd64.deb` and its
+Outputs are `build/deb/powerbi-linux_0.1.0-21~experimental1_amd64.deb` and its
 `.deb.sha256`. Existing artifacts are not overwritten: change the version in
 `packaging/debian/control` or use a fresh `--output` directory. The builder does
 not claim byte-identical reproducibility. It runs no tests implicitly; run the

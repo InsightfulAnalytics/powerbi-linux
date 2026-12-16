@@ -1,3 +1,10 @@
+powerbi-linux (0.1.0-21~experimental1) experimental; urgency=medium
+
+  * Integrate community report formatting, font, dialog and Wayland fixes.
+  * Preserve existing fonts during setup and maintenance.
+
+ -- Power BI Linux <cavallaro88@users.noreply.github.com>  Sat, 12 Dec 2026 22:00:00 -0300
+
 powerbi-linux (0.1.0-20~experimental1) experimental; urgency=medium
 
   * Prepare community PRs #5-#8 and exact Desktop 2.160.1151.0 support.
