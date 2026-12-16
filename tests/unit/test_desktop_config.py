@@ -136,7 +136,7 @@ class DesktopConfigChecksumTests(unittest.TestCase):
         self.assertNotIn(patches.DESKTOP_CONFIG, results)
 
     def test_only_the_verified_builds_have_a_configuration_checksum(self):
-        self.assertEqual(sorted(patches.CONFIG_ORIGINALS), ['2.159.1231.0', '2.160.1151.0', '2.160.1233.0'])
+        self.assertEqual(sorted(patches.CONFIG_ORIGINALS), ['2.159.1231.0', '2.160.1151.0', '2.160.1233.0', '2.161.732.0'])
         self.assertEqual(patches.config_original(patches.ORIGINALS_2160), patches.CONFIG_ORIGINALS['2.160.1151.0'])
         self.assertEqual(patches.config_original(patches.ORIGINALS_2159_1231),
                          patches.CONFIG_ORIGINALS['2.159.1231.0'])

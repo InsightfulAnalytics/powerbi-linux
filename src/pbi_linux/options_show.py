@@ -19,6 +19,7 @@ from .common import Error
 # The complete Microsoft.Mashup.Client.UI.dll of each build after
 # legacy_html.patch_ui, dialog_serializers.patch_ui and this module.
 UI_PATCHED_SHA256 = {
+    '2.161.732.0': 'becb759924f558c9f75c003e44baee1c910f36c29de9f1d7fc4f063d18381fb9',
     '2.160.1233.0': '67fbabc7f256f47d1bf58a3bfc8353d83eee9cda7a51f24d129a2ce33adf5874',
     '2.159.1231.0': '17c4dfc2498e8efae390cb4bbcf30f5322d0323d73fcbf7ea0a5ceb96f5af080',
     '2.160.1151.0': '36d72e618d119eb07d98da2f9dd3eeb7cd74ea70ab07e96a27feee061ae0efd0',

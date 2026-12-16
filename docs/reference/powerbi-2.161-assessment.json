@@ -1,0 +1,43 @@
+{
+  "schema": 1,
+  "date": "2026-12-16T21:27:29.129295+00:00",
+  "powerbi_version": "2.161.732.0",
+  "scope": "Offline original-file/resource guards only; not native UI or release certification",
+  "status": "passed",
+  "files": {
+    "Microsoft.Mashup.Client.UI.dll": {
+      "original_sha256": "c16cd4e493457d12c86ee2cfd15da2e13666b7b62357fdba60f26724d87afa01",
+      "patched_sha256": "becb759924f558c9f75c003e44baee1c910f36c29de9f1d7fc4f063d18381fb9",
+      "length_preserved": true
+    },
+    "Microsoft.PowerBI.Client.Windows.dll": {
+      "original_sha256": "d7e70eea9888bfb59543d205c3ef185359e152119a83fc8a54568d0803953d27",
+      "patched_sha256": "ac97d3056fb57f142b5957a5164b2705f94439bdce609414dda25e756e59db8d",
+      "length_preserved": true
+    },
+    "msmdsrv.exe": {
+      "original_sha256": "9b5a2cd85948a6d98e9264e446bd078fe591e2f298961bfa314f64125ef79f2c",
+      "patched_sha256": "ac2d1fdc03c4e433e23942bb8de3f6ca263a77555f746a83b148a6af520a9404",
+      "length_preserved": true
+    },
+    "PBIDesktop.exe.config": {
+      "original_sha256": "4bc806988b7aa2780e1e4e20043ee7d089f950105888e1585265882b5b257158",
+      "patched_sha256": "7ef986e505138446d9b2d9d4abb0d0e1c980766bdda025d10fac0d02a71061c3"
+    },
+    "WebView2Resources/minerva/reportView.html": {
+      "original_sha256": "0a03d24a6967d3026e8e910399cddd51ef668efd8f9b700a874f55f63059c41a",
+      "patched_sha256": "1d45d1ed9faf3253e1013941dc3be9bc51ff5415f8994e77e9e873c9671ae708"
+    }
+  },
+  "installer": {
+    "version": "2.161.732.0",
+    "sha256": "bead7c4e7a3228b919be43c30100dd9d6c58c20ad3518a268d4cfacb4cc2a09c",
+    "url": "https://download.microsoft.com/download/8/8/0/880bca75-79dd-466a-927d-1abf1f5454b0/PBIDesktopSetup_x64.exe"
+  },
+  "installer_bytes": 653453112,
+  "download_verification": "Downloaded from the unversioned Microsoft URL on December 17, 2026 (HTTP Last-Modified December 14). Its FileVersion is 2.161.732.0.",
+  "legacy_html_shift": -1193,
+  "native_options_verification": "Read the transformed 2.160.1151.0 and 2.161.732.0 UI assemblies with dnlib. StartResize and the relocated FloatingDialogWindow.get_CreateParams resolve to identical instructions and member names; only the ReleaseCaptureAndSendButtonDownMessage and get_IsResizable MethodDef tokens and the SettingsDialog user string moved.",
+  "impersonation_call_site": "One GetCurrentThread -> ImpersonateAnonymousToken call pair in msmdsrv.exe, at file offset 1949572; import name at 47821468.",
+  "winrt_references": "Microsoft.PowerBI.Client.Windows.dll references the same 42 WinRT types and members as 2.160.1151.0; no other bin assembly references the WinRT contracts."
+}

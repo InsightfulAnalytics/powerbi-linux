@@ -4,6 +4,11 @@
 
 ### Unreleased — product repository and upstream review
 
+- Accept the exact Power BI Desktop 2.161.732.0 (December 2026) installer as a
+  local input. All four recipe files changed; the existing corrections port
+  with a -1193 byte legacy HTML shift, three moved tokens in the native Options
+  resize and a new Analysis Services call site. Automatic setup still selects
+  2.160.1233.0. See `docs/reference/powerbi-2.161.md`.
 - Show reports in two Desktops open at the same time (runtime
   0.1.7-local.18). With a second Desktop open, its window showed only an empty
   background and the first Desktop's window went blank too. Both Desktops share
