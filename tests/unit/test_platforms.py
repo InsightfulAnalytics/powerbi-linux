@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 from pathlib import Path
 import sys
+import tempfile
 import unittest
 from unittest.mock import patch
 
@@ -54,6 +55,20 @@ class DesktopTargets(unittest.TestCase):
                 self.assertIn('pacman -S samba', platforms.ntlm_help())
         with patch.object(platforms, 'release', return_value={'ID': 'fedora'}):
             self.assertIn('samba-winbind-clients', platforms.ntlm_help())
+
+    def test_os_release_falls_back_to_usr_lib_and_never_crashes(self):
+        # os-release(5): /etc/os-release wins; /usr/lib/os-release is read only when it is missing.
+        with tempfile.TemporaryDirectory() as temp:
+            etc, lib = Path(temp) / 'etc', Path(temp) / 'lib'
+            lib.write_text('ID=fedora\nVERSION_ID=44\n')
+            with patch.object(platforms, 'OS_RELEASE', (etc, lib)):
+                self.assertEqual(platforms.release()['ID'], 'fedora')
+                etc.write_text('ID=debian\nVERSION_ID=13\n')
+                self.assertEqual(platforms.release()['ID'], 'debian')
+                etc.unlink()
+                lib.unlink()
+                self.assertEqual(platforms.release(), {})
+                self.assertIn('unknown distribution', platforms.status()[1])
 
     def test_os_release_is_parsed_as_data_without_shell_execution(self):
         info = platforms.release('ID=fedora\nVERSION_ID="44"\nPRETTY_NAME="Fedora Linux 44"\n')

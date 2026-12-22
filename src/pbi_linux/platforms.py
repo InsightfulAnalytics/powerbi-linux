@@ -4,9 +4,14 @@ from pathlib import Path
 import shlex
 
 
+# os-release(5): /etc wins; /usr/lib is read only when it is missing. Neither
+# file means an unknown distribution, not a crash in doctor or open.
+OS_RELEASE = (Path('/etc/os-release'), Path('/usr/lib/os-release'))
+
+
 def release(text=None):
     if text is None:
-        text = Path('/etc/os-release').read_text()
+        text = next((file.read_text() for file in OS_RELEASE if file.exists()), '')
     result = {}
     for line in text.splitlines():
         key, separator, value = line.partition('=')
@@ -40,8 +45,8 @@ TARGETS = ('Fedora 44; experimental Ubuntu 24.04 / 26.04, Debian 13 and '
            'Arch Linux / Omarchy; x86_64 / Wayland')
 
 
-def ntlm_help():
-    name = release().get('ID')
+def ntlm_help(info=None):
+    name = (release() if info is None else info).get('ID')
     if name in ('ubuntu', 'debian'):
         return 'Run sudo apt install winbind before opening Power BI'
     if name in ARCH:

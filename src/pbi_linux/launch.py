@@ -4,7 +4,6 @@ import json
 import os
 from pathlib import Path
 import re
-import shutil
 import signal
 import socket
 import subprocess
@@ -13,7 +12,7 @@ import time
 from .common import Error, Paths, busy, installation_token, read_json, run, wine_processes
 from .provision import active, settings, verified_webview
 from .theme import ThemeSync
-from . import coordination, patches, pe_cache, resources, platforms
+from . import coordination, host, patches, pe_cache, resources
 
 def session_unit(data):
     token = installation_token(data)
@@ -210,17 +209,7 @@ def open_file(paths, value, diagnostics=False):
         if busy(paths):
             raise Error('This installation already has Wine processes without a reachable session. '
                         'Close its Power BI windows before reopening. ' + coordination.STUCK_HELP)
-        supported, detail = platforms.status()
-        if not supported:
-            raise Error(detail)
-        if os.uname().machine != 'x86_64':
-            raise Error('Only x86_64 is supported')
-        display = os.environ.get('WAYLAND_DISPLAY', '')
-        socket_path = Path(display) if display.startswith('/') else Path(os.environ.get('XDG_RUNTIME_DIR', '/nonexistent'))/display
-        if not display or not socket_path.is_socket():
-            raise Error('A native Wayland desktop session is required')
-        if not shutil.which('ntlm_auth'):
-            raise Error(platforms.ntlm_help())
+        host.require()
         config = settings(paths)
         # Forward only graphical session variables to the service; its process does not
         # inherit arbitrary WINEPREFIX, debugging or diagnostic overrides.

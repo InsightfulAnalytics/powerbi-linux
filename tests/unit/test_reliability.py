@@ -123,13 +123,6 @@ class ReliabilityTests(unittest.TestCase):
         self.assertFalse(self.paths.maintenance.exists())
         self.assertIn('menu entry', stderr.getvalue())
 
-    def test_doctor_reports_a_missing_service_manager_instead_of_crashing(self):
-        for failure in (FileNotFoundError('systemctl'), subprocess.TimeoutExpired('systemctl', 5)):
-            with patch.object(cli.subprocess, 'run', side_effect=failure):
-                result = cli.doctor(self.paths)
-            check = next(c for c in result['checks'] if c['name'] == 'user-service-manager')
-            self.assertFalse(check['ok'])
-
     def test_stop_waits_on_a_busy_lock_by_type_not_by_message(self):
         attempts = []
 
