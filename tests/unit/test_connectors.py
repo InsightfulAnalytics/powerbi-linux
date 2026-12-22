@@ -10,7 +10,7 @@ from unittest.mock import patch
 import zipfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'src'))
-from pbi_linux import connectors, common, provision
+from pbi_linux import connectors, common, coordination, provision
 from pbi_linux.installation import Installation
 
 
@@ -75,12 +75,14 @@ class ConnectorTests(unittest.TestCase):
             connectors.status(self.root)
 
     def test_busy_session_prevents_downloads_or_installation(self):
-        paths = common.Paths()
-        with patch.object(paths, 'lock', return_value=self._lock()), \
-                patch.object(connectors, 'recipe', return_value=self.recipe), \
-                patch.object(provision, 'idle', side_effect=common.Error('busy')), \
+        xdg = {name: str(self.root / name) for name in ('XDG_DATA_HOME', 'XDG_CONFIG_HOME', 'XDG_CACHE_HOME',
+                                                        'XDG_STATE_HOME', 'XDG_RUNTIME_DIR')}
+        with patch.dict('os.environ', xdg):
+            paths = common.Paths()
+        with patch.object(connectors, 'recipe', return_value=self.recipe), \
+                patch.object(coordination, 'busy', return_value=True), \
                 patch.object(connectors.assets, 'download') as download:
-            with self.assertRaisesRegex(common.Error, 'busy'):
+            with self.assertRaisesRegex(common.Error, 'Close all managed Power BI windows'):
                 connectors.install(paths, accept_license=True)
             download.assert_not_called()
 
@@ -90,9 +92,9 @@ class ConnectorTests(unittest.TestCase):
         provider.mkdir(parents=True)
         unrelated = provider / 'OtherVendor.config'
         unrelated.write_text('preserve unrelated provider')
-        paths = SimpleNamespace(cache=self.root / 'cache', lock=self._lock)
+        paths = SimpleNamespace(cache=self.root / 'cache')
         with patch.object(connectors, 'recipe', return_value=self.recipe), \
-                patch.object(provision, 'idle'), \
+                patch.object(coordination, 'maintenance', return_value=self._lock()), \
                 patch.object(provision, 'active', return_value=Installation(prefix, self.root / 'runtime', {}, 'a' * 64, paths.cache)), \
                 patch.object(connectors.assets, 'download', return_value=self.archive), \
                 patch.object(connectors, 'atomic_json', side_effect=common.Error('activation failed')):

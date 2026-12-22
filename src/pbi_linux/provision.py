@@ -9,8 +9,8 @@ import sys
 import time
 import uuid
 import zipfile
-from . import assets, builds, fonts as font_files, patches, pe_cache, webview, resources
-from .common import Error, checksum as normalized_checksum, atomic_json, busy, check_digest, digest, read_json, run, wine_env
+from . import assets, builds, coordination, fonts as font_files, patches, pe_cache, webview, resources
+from .common import Error, checksum as normalized_checksum, atomic_json, check_digest, digest, read_json, run, wine_env
 from .installation import BIN, Installation, desktop_version, pe_cache_dir  # BIN re-exported for tools and tests
 
 FLAGS = resources.BASE_BROWSER_FLAGS
@@ -49,19 +49,6 @@ def verified_webview(prefix, runtime=None):
 def active(paths):
     """The validated Installation record of this user's active installation."""
     return Installation.load(paths)
-
-
-def idle(paths):
-    message = ('Close all managed Power BI windows before maintenance. If Power BI is stuck, '
-               'run pbi-linux stop to force it to quit (unsaved changes are lost)')
-    if busy(paths):
-        raise Error(message)
-    # A session that is still closing stops its Wine server last; maintenance
-    # started in those seconds would lose its own Wine processes.
-    from .launch import wait_for_closing_session
-    wait_for_closing_session(paths)
-    if busy(paths):
-        raise Error(message)
 
 
 def install_runtime(paths, archive, checksum):
@@ -218,8 +205,7 @@ def setup(paths, args):
     check_digest(dotnet40, config['dotnet40']['sha256'])
     gecko = {arch:assets.download(config['gecko-'+arch]['url'], config['gecko-'+arch]['sha256'],
                                 paths.cache/'downloads') for arch in ('x86','x86_64')}
-    with paths.lock():
-        idle(paths)
+    with coordination.maintenance(paths):
         if paths.active.exists():
             raise Error('Already installed; use update or repair')
         runtime = install_runtime(paths, args.runtime, args.runtime_sha256)
@@ -308,8 +294,7 @@ def setup(paths, args):
 
 
 def maintain(paths, args):
-    with paths.lock():
-        idle(paths)
+    with coordination.maintenance(paths):
         old = active(paths)
         runtime = old.runtime
         if args.command == 'repair' and not runtime_intact(runtime):

@@ -10,10 +10,10 @@ import socket
 import subprocess
 import sys
 import time
-from .common import Error, LockBusy, Paths, busy, installation_token, read_json, run, wine_processes
+from .common import Error, Paths, busy, installation_token, read_json, run, wine_processes
 from .provision import active, settings, verified_webview
 from .theme import ThemeSync
-from . import patches, pe_cache, resources, platforms
+from . import coordination, patches, pe_cache, resources, platforms
 
 def session_unit(data):
     token = installation_token(data)
@@ -73,9 +73,6 @@ def environment(paths, installation):
     return env
 
 
-STUCK_HELP = 'If Power BI is stuck, run pbi-linux stop to force it to quit (unsaved changes are lost)'
-
-
 def request(paths, filename, diagnostics=False):
     with socket.socket(socket.AF_UNIX) as sock:
         sock.settimeout(20)
@@ -89,7 +86,7 @@ def request(paths, filename, diagnostics=False):
                     raise Error('Invalid session response')
                 response.extend(chunk)
         except (TimeoutError, ConnectionResetError, BrokenPipeError) as exc:
-            raise Error('The Power BI session did not answer. Try again in a few seconds. ' + STUCK_HELP) from exc
+            raise Error('The Power BI session did not answer. Try again in a few seconds. ' + coordination.STUCK_HELP) from exc
         value = json.loads(response)
         if not value.get('ok'):
             raise Error(value.get('error', 'Power BI launch failed'))
@@ -119,36 +116,8 @@ def desktop_running(prefix, processes=Path('/proc')):
     return False
 
 
-# A launch holds its lock while a closing session finishes (SESSION_WAIT), the
-# next one starts (START_WAIT) and answers (20 s).
-SESSION_WAIT = 20
-START_WAIT = 45
-LAUNCH_WAIT = SESSION_WAIT + START_WAIT + 20
 # How long stop lets Wine shut down cleanly before it kills what is left.
 STOP_WAIT = 10
-
-
-def wait_for_closing_session(paths):
-    """Let a broker that is still shutting Wine down finish first.
-
-    The broker holds the session lock for its whole life. Its last step kills
-    the prefix's Wine server, which would also kill Wine processes started for
-    a new session or for maintenance in those seconds.
-    """
-    try:
-        with paths.lock('session', wait=SESSION_WAIT):
-            pass
-    except Error as exc:
-        raise Error('Power BI is still closing. Try again in a few seconds. ' + STUCK_HELP) from exc
-
-
-def starting(paths):
-    """True while open holds the launch lock, which only a session start takes."""
-    try:
-        with paths.lock('launch'):
-            return False
-    except Error:
-        return True
 
 
 def stop(paths):
@@ -158,18 +127,18 @@ def stop(paths):
     waits for it instead of refusing; a repair or update is never interrupted.
     """
     waited_for_start = False
-    for wait in (5, LAUNCH_WAIT):
-        if wait == LAUNCH_WAIT:
-            if not starting(paths):
+    for wait in (coordination.STOP_LOCK_WAIT, coordination.LAUNCH_WAIT):
+        if wait == coordination.LAUNCH_WAIT:
+            if not coordination.starting(paths):
                 break
             waited_for_start = True
-            print('A session start is still running; stop waits up to ' + str(LAUNCH_WAIT) +
+            print('A session start is still running; stop waits up to ' + str(coordination.LAUNCH_WAIT) +
                   ' more seconds for it to finish.', file=sys.stderr, flush=True)
         try:
-            with paths.lock('maintenance', wait=wait):
+            with paths.lock(coordination.MAINTENANCE, wait=wait):
                 _stop(paths)
             return
-        except LockBusy:
+        except coordination.LockBusy:
             pass
     if waited_for_start:
         raise Error('Power BI is still starting or another operation took over; '
@@ -223,7 +192,7 @@ def open_file(paths, value, diagnostics=False):
     # during a cold start) take turns: the second waits for the first to bring the
     # session up instead of being refused as if maintenance were running. Maintenance
     # itself still excludes a launch at once, in both directions.
-    with paths.lock('launch', wait=LAUNCH_WAIT), paths.lock('maintenance'):
+    with coordination.launching(paths):
         if paths.maintenance.exists():
             raise Error('In-place maintenance did not finish. Run repair or repeat update '
                         'before opening Power BI; no automatic rollback is available.')
@@ -237,10 +206,10 @@ def open_file(paths, value, diagnostics=False):
                 return request(paths, filename, diagnostics)
             except (ConnectionRefusedError, FileNotFoundError):
                 paths.socket.unlink(missing_ok=True)
-        wait_for_closing_session(paths)
+        coordination.wait_for_closing_session(paths)
         if busy(paths):
             raise Error('This installation already has Wine processes without a reachable session. '
-                        'Close its Power BI windows before reopening. ' + STUCK_HELP)
+                        'Close its Power BI windows before reopening. ' + coordination.STUCK_HELP)
         supported, detail = platforms.status()
         if not supported:
             raise Error(detail)
@@ -273,7 +242,7 @@ def open_file(paths, value, diagnostics=False):
         run(command)
         # The broker verifies the installation (about 1.5 GB of hashes) before it
         # listens; a slow or cold disk needs more than a few seconds.
-        deadline = time.monotonic()+START_WAIT
+        deadline = time.monotonic()+coordination.START_WAIT
         while time.monotonic() < deadline:
             if paths.socket.exists():
                 try:
@@ -290,8 +259,8 @@ def open_file(paths, value, diagnostics=False):
 
 def broker(paths, diagnostics=False):
     paths.create()
-    # Held until this broker has stopped its Wine server; see wait_for_closing_session.
-    with paths.lock('session', wait=SESSION_WAIT):
+    # Held until this broker has stopped its Wine server; see coordination.wait_for_closing_session.
+    with paths.lock(coordination.SESSION, wait=coordination.SESSION_WAIT):
         _broker(paths, diagnostics)
 
 
