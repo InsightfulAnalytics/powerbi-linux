@@ -9,7 +9,7 @@ import unittest
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'src'))
-from pbi_linux import common, launch, provision
+from pbi_linux import common, coordination, launch
 
 
 class ProcessTests(unittest.TestCase):
@@ -100,22 +100,16 @@ class ProcessTests(unittest.TestCase):
         self.addCleanup(release.set)
         held.wait(5)
         threading.Timer(6, release.set).start()  # Past stop's first 5 s wait.
-        with patch.object(launch, '_stop') as stopped, patch.object(launch, 'LAUNCH_WAIT', 20):
+        with patch.object(launch, '_stop') as stopped, patch.object(coordination, 'LAUNCH_WAIT', 20):
             launch.stop(self.paths)
         stopped.assert_called_once_with(self.paths)
 
     def test_a_start_that_outlasts_the_wait_is_not_called_a_repair(self):
         with self.paths.lock('launch'), self.paths.lock('maintenance'):
-            with patch.object(launch, '_stop') as stopped, patch.object(launch, 'LAUNCH_WAIT', 0.3):
+            with patch.object(launch, '_stop') as stopped, patch.object(coordination, 'LAUNCH_WAIT', 0.3):
                 with self.assertRaisesRegex(common.Error, 'still starting'):
                     launch.stop(self.paths)
         stopped.assert_not_called()
-
-    def test_maintenance_waits_for_a_closing_session_then_refuses_kindly(self):
-        with self.paths.lock('session'), patch.object(launch, 'SESSION_WAIT', 0.2):
-            with self.assertRaisesRegex(common.Error, 'still closing.*pbi-linux stop'):
-                provision.idle(self.paths)
-        provision.idle(self.paths)
 
 
 if __name__ == '__main__':

@@ -7,7 +7,7 @@ from pathlib import Path, PurePosixPath
 import shutil
 import tempfile
 import zipfile
-from . import assets
+from . import assets, coordination
 from .common import Error, atomic_json, check_digest, digest, read_json
 
 PROVIDERS = 'drive_c/Program Files/Microsoft Power BI Desktop/bin/ADO.NET Providers'
@@ -92,15 +92,14 @@ def status(prefix):
 
 
 def install(paths, *, accept_license=False):
-    from .provision import active, idle
+    from .provision import active
     if not accept_license:
         raise Error('Read docs/user/connectors.md and the upstream package licenses; supply --accept-license')
     selected = recipe()
     if selected.get('schema') != 1 or selected.get('connector') != 'mysql':
         raise Error('Unsupported connector recipe')
     config = configuration(selected['version'])
-    with paths.lock():
-        idle(paths)
+    with coordination.maintenance(paths):
         prefix = active(paths).prefix
         current = status(prefix)
         if current['state'] == 'installed':

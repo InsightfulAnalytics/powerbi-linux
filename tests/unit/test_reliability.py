@@ -12,7 +12,7 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'src'))
-from pbi_linux import assets, cli, common, desktop, launch, pe_cache, provision
+from pbi_linux import assets, cli, common, coordination, desktop, launch, pe_cache, provision
 
 
 class ReliabilityTests(unittest.TestCase):
@@ -98,7 +98,7 @@ class ReliabilityTests(unittest.TestCase):
         common.atomic_json(self.paths.active, {'schema': 1, 'prefix': str(prefix), 'runtime': str(runtime),
                                                'patches': {}, 'runtime_sha256': checksum,
                                                'powerbi_version': '2.160.1233.0'})
-        with patch.object(provision, 'idle'), patch.object(provision, 'configure') as configure:
+        with patch.object(coordination, 'busy', return_value=False), patch.object(provision, 'configure') as configure:
             with self.assertRaisesRegex(common.Error, 'Run pbi-linux update'):
                 provision.maintain(self.paths, SimpleNamespace(command='repair'))
         configure.assert_not_called()
@@ -113,7 +113,7 @@ class ReliabilityTests(unittest.TestCase):
                                                'patches': {}, 'runtime_sha256': checksum,
                                                'powerbi_version': '2.160.1233.0'})
         failure = subprocess.CalledProcessError(1, 'update-desktop-database')
-        with patch.object(provision, 'idle'), patch.object(provision, 'run'), \
+        with patch.object(coordination, 'busy', return_value=False), patch.object(provision, 'run'), \
              patch.object(provision, 'configure', return_value={}), patch.object(provision, 'stop_server'), \
              patch.object(provision, 'verified_webview'), patch.object(pe_cache, 'prepare'), \
              patch.object(desktop, 'integrate', side_effect=failure), \
@@ -137,14 +137,14 @@ class ReliabilityTests(unittest.TestCase):
             attempts.append(wait)
             raise common.LockBusy(name)
             yield
-        with patch.object(self.paths, 'lock', side_effect=lock), patch.object(launch, 'starting', return_value=False):
+        with patch.object(self.paths, 'lock', side_effect=lock), patch.object(coordination, 'starting', return_value=False):
             with self.assertRaisesRegex(common.Error, 'repair or update is still running'):
                 launch.stop(self.paths)
         self.assertEqual(attempts, [5])
 
     def test_purge_also_removes_logs_and_a_stale_maintenance_marker(self):
         common.atomic_json(self.paths.maintenance, {'status': 'failed'})
-        with patch.object(provision, 'idle'), patch.object(desktop, 'remove'), \
+        with patch.object(coordination, 'busy', return_value=False), patch.object(desktop, 'remove'), \
              patch('sys.stdout', new_callable=io.StringIO):
             self.assertEqual(cli.main(['uninstall', '--purge']), 0)
         for directory in (self.paths.data, self.paths.cache, self.paths.config, self.paths.state):
@@ -155,7 +155,7 @@ class ReliabilityTests(unittest.TestCase):
             paths = common.Paths()
         paths.create()
         (paths.state / 'session.log').write_text('log')
-        with patch.object(cli, 'Paths', return_value=paths), patch.object(provision, 'idle'), \
+        with patch.object(cli, 'Paths', return_value=paths), patch.object(coordination, 'busy', return_value=False), \
              patch.object(desktop, 'remove'), patch('sys.stdout', new_callable=io.StringIO):
             self.assertEqual(cli.main(['uninstall', '--purge']), 0)
         self.assertFalse((paths.state / 'session.log').exists())

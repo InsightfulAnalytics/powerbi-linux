@@ -12,7 +12,7 @@ import sys
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'src'))
-from pbi_linux import assets, provision
+from pbi_linux import assets, coordination, provision
 from pbi_linux.common import Error, Paths, atomic_json, check_digest, digest, read_json, wine_env
 
 RECIPE = ROOT / 'connectors/redshift/experiment.json'
@@ -90,8 +90,7 @@ def probe(output, baseline, candidate):
     check_digest(dll, metadata['dll_sha256'])
     validate_pe(dll.read_bytes())
     paths = Paths()
-    with paths.lock():
-        provision.idle(paths)
+    with coordination.maintenance(paths):
         installed = provision.active(paths)
         runtime, prefix = installed.runtime, installed.prefix
         assets.verify_runtime(runtime)

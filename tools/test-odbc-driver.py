@@ -9,7 +9,7 @@ import sys
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'src'))
-from pbi_linux import provision
+from pbi_linux import coordination, provision
 from pbi_linux.common import Error, Paths, atomic_json, wine_env
 
 
@@ -23,8 +23,7 @@ def main():
     output = (args.output or ROOT / '.local/odbc-driver' / stamp).resolve()
     paths = Paths()
     try:
-        with paths.lock():
-            provision.idle(paths)
+        with coordination.maintenance(paths):
             installed = provision.active(paths)
             output.mkdir(parents=True, mode=0o700, exist_ok=False)
             env, wine = wine_env(installed.prefix), str(installed.runtime / 'bin/wine')

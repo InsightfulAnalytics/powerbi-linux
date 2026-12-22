@@ -7,7 +7,7 @@ from pathlib import Path
 import shutil
 import subprocess
 import sys
-from . import __version__, assets, autorecovery, builds, dialog_serializers, options_show, launch, provision, desktop, resources, legacy_html, signin, connectors, patches, text_pickers, tooltips, onboarding, platforms
+from . import __version__, assets, autorecovery, builds, coordination, dialog_serializers, options_show, launch, provision, desktop, resources, legacy_html, signin, connectors, patches, text_pickers, tooltips, onboarding, platforms
 from .common import Error, Paths, busy, read_json, checksum, atomic_json, digest
 
 
@@ -254,7 +254,7 @@ def main(argv=None):
             if args.name is None and not changes:
                 print(json.dumps(provision.settings(paths),indent=2))
                 return 0
-            with paths.lock():
+            with paths.lock(coordination.MAINTENANCE):
                 try:
                     config=provision.settings(paths)
                 except Error:
@@ -272,8 +272,7 @@ def main(argv=None):
         elif args.command == 'rollback':
             provision.rollback(paths)
         elif args.command == 'uninstall':
-            with paths.lock():
-                provision.idle(paths)
+            with coordination.maintenance(paths):
                 desktop.remove(paths)
                 if args.purge:
                     # State holds logs and a failed-maintenance marker that would

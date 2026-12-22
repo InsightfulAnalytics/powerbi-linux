@@ -14,7 +14,7 @@ from unittest.mock import patch
 from types import SimpleNamespace
 import sys
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]/'src'))
-from pbi_linux import assets, common, launch, patches, provision, pe_cache, desktop, webview, cli
+from pbi_linux import assets, common, coordination, launch, patches, provision, pe_cache, desktop, webview, cli
 from pbi_linux.installation import Installation
 
 
@@ -119,7 +119,7 @@ class ProductTests(unittest.TestCase):
             with self.paths.lock():
                 with self.assertRaisesRegex(common.Error, 'maintenance'):
                     launch.open_file(self.paths, None)
-            with self.paths.lock('launch'), patch.object(launch, 'LAUNCH_WAIT', .1):
+            with self.paths.lock('launch'), patch.object(coordination, 'LAUNCH_WAIT', .1):
                 with self.assertRaisesRegex(common.Error, 'launch'):
                     launch.open_file(self.paths, None)
 
@@ -266,7 +266,7 @@ class ProductTests(unittest.TestCase):
             command='update'
             runtime='/missing'
             runtime_sha256='f'*64
-        with patch.object(provision,'idle'), patch.object(provision,'install_runtime',side_effect=common.Error('bad runtime')):
+        with patch.object(coordination,'busy',return_value=False), patch.object(provision,'install_runtime',side_effect=common.Error('bad runtime')):
             with self.assertRaises(common.Error):
                 provision.maintain(self.paths,Args())
         self.assertEqual(common.read_json(self.paths.active),initial)
@@ -284,7 +284,7 @@ class ProductTests(unittest.TestCase):
         common.atomic_json(self.paths.active,initial)
         common.atomic_json(self.paths.previous,{**initial,'prefix':str(legacy)})
         before=set((self.paths.data/'profiles').iterdir())
-        with patch.object(provision,'idle'), patch.object(provision,'run') as run, \
+        with patch.object(coordination,'busy',return_value=False), patch.object(provision,'run') as run, \
              patch.object(provision,'configure',return_value={'new.dll':'b'*64}) as configure, \
              patch.object(provision,'stop_server'), patch.object(pe_cache,'prepare'), \
              patch.object(provision,'verified_webview',return_value=self.root/'msedge.dll'), \
@@ -313,7 +313,7 @@ class ProductTests(unittest.TestCase):
         def interrupted(target, *unused):
             (target/'partial-change').write_text('in-place change')
             raise common.Error('Synthetic configure failure')
-        with patch.object(provision,'idle'), patch.object(provision,'run'), \
+        with patch.object(coordination,'busy',return_value=False), patch.object(provision,'run'), \
              patch.object(provision,'install_runtime',return_value=newer), \
              patch.object(provision,'stop_server'), patch.object(pe_cache,'prepare'), \
              patch.object(provision,'verified_webview',return_value=self.root/'msedge.dll'), \
@@ -325,7 +325,7 @@ class ProductTests(unittest.TestCase):
         self.assertEqual(common.read_json(self.paths.active),initial)
         self.assertTrue((prefix/'partial-change').is_file())
         self.assertEqual(list((self.paths.data/'profiles').iterdir()),[prefix])
-        with patch.object(provision,'idle'), patch.object(provision,'run'), \
+        with patch.object(coordination,'busy',return_value=False), patch.object(provision,'run'), \
              patch.object(provision,'install_runtime',return_value=newer), \
              patch.object(provision,'stop_server'), patch.object(pe_cache,'prepare'), \
              patch.object(provision,'verified_webview',return_value=self.root/'msedge.dll'), \
@@ -342,7 +342,7 @@ class ProductTests(unittest.TestCase):
         prefix=self.paths.data/'profiles/fixture';prefix.mkdir(parents=True)
         initial={'prefix':str(prefix),'runtime':str(runtime),'patches':{},'runtime_sha256':'a'*64}
         common.atomic_json(self.paths.active,initial)
-        with patch.object(provision,'idle'), patch('builtins.print') as output, \
+        with patch.object(coordination,'busy',return_value=False), patch('builtins.print') as output, \
              patch.object(provision,'stop_server') as stopped:
             def interrupt(command, **kwargs):
                 self.assertIn('in place',output.call_args.args[0])
@@ -379,7 +379,7 @@ class ProductTests(unittest.TestCase):
             if interrupted and commands[-1][1].endswith('/dotnet40.exe'):
                 raise common.Error('Simulated interrupted installer')
         edge=self.root/'154.0.4258.53/msedge.dll'
-        with patch.object(provision,'idle'), patch.object(provision,'check_digest'), \
+        with patch.object(coordination,'busy',return_value=False), patch.object(provision,'check_digest'), \
              patch.object(provision,'webview_config',return_value=provision.webview_config()), \
              patch.object(assets,'download',return_value=source), patch.object(assets,'cache_copy'), \
              patch.object(provision,'install_runtime',return_value=runtime), \
@@ -425,7 +425,7 @@ class ProductTests(unittest.TestCase):
         two={**one,'prefix':str(second)}
         common.atomic_json(self.paths.active,two)
         common.atomic_json(self.paths.previous,one)
-        with patch.object(provision,'idle'):
+        with patch.object(coordination,'busy',return_value=False):
             with self.assertRaisesRegex(common.Error,'no longer'):
                 provision.rollback(self.paths)
         self.assertEqual(common.read_json(self.paths.active),two)
@@ -473,7 +473,7 @@ class ProductTests(unittest.TestCase):
     def test_invalid_rollback_preserves_active(self):
         common.atomic_json(self.paths.active,{'sentinel':True})
         common.atomic_json(self.paths.previous,{'prefix':'/outside','runtime':'/outside','patches':{}})
-        with patch.object(provision,'idle'):
+        with patch.object(coordination,'busy',return_value=False):
             with self.assertRaises(common.Error):
                 provision.rollback(self.paths)
         self.assertEqual(common.read_json(self.paths.active),{'sentinel':True})
