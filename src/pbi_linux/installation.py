@@ -67,7 +67,7 @@ class Installation:
 
     @property
     def bin(self):
-        return self.prefix / BIN
+        return self.wine.bin
 
     @property
     def pe_cache(self):

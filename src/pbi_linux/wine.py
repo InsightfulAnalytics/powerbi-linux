@@ -18,6 +18,7 @@ from .common import run
 
 BIN = 'drive_c/Program Files/Microsoft Power BI Desktop/bin'
 COMPILER = r'C:\windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe'
+KILL_TIMEOUT = 10
 
 
 def windows_path(path):
@@ -90,7 +91,12 @@ class Prefix:
         return self.run('reg.exe', 'query', key, '/v', name, env=env)
 
     def kill_server(self, env):
-        subprocess.run([str(self.wineserver), '-k'], env=env, capture_output=True)
+        # A server that ignores -k must not hang maintenance; the -w that
+        # follows has its own timeout and reports it.
+        try:
+            subprocess.run([str(self.wineserver), '-k'], env=env, capture_output=True, timeout=KILL_TIMEOUT)
+        except subprocess.TimeoutExpired:
+            pass
 
     def stop_server(self, env, log):
         # Stop only this managed prefix, after idle checks exclude a user session.

@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Verified per-user provisioning and explicit in-place maintenance."""
+import contextlib
 import json
 import os
 from pathlib import Path
@@ -85,6 +86,22 @@ def runtime_intact(runtime):
         return True
     except (Error, OSError, KeyError, TypeError, AttributeError, ValueError):
         return False
+
+
+@contextlib.contextmanager
+def stopping_wine(wine, env, log):
+    """Stop the prefix's Wine server when the block ends.
+
+    A stop that fails after the block already failed must not replace the
+    block's own error: that is the one the user and the log need.
+    """
+    try:
+        yield
+    except BaseException:
+        with contextlib.suppress(Error):
+            wine.stop_server(env, log)
+        raise
+    wine.stop_server(env, log)
 
 
 def configure(wine, paths, log):
@@ -252,7 +269,7 @@ def setup(paths, args):
                     'dotnet48':'Installing Microsoft .NET Framework 4.8 (may take several minutes without output; please wait)...',
                     'gecko-x86':'Preparing embedded HTML support...',
                     'powerbi':'Installing Microsoft Power BI Desktop (may take several minutes without output; please wait)...'}
-        try:
+        with stopping_wine(wine, env, log):
             for name, command, stage_env in stages:
                 if name in state['stages']:
                     continue
@@ -282,8 +299,6 @@ def setup(paths, args):
             # installer copies are unnecessary after setup has finished.
             shutil.rmtree(inputs)
             activate(paths, prefix, runtime, hashes, args.runtime_sha256, config['powerbi']['version'])
-        finally:
-            wine.stop_server(env, log)
         from .desktop import integrate
         integrate(paths, args.make_default)
         paths.maintenance.unlink(missing_ok=True)
@@ -318,14 +333,12 @@ def maintain(paths, args):
         atomic_json(paths.maintenance, state)
         paths.previous.unlink(missing_ok=True)
         try:
-            try:
+            with stopping_wine(wine, env, log):
                 init_env = dict(env, WINEDLLOVERRIDES='winemenubuilder.exe=d;mscoree,mshtml=')
                 run(wine.command('wineboot.exe', '-u'), env=init_env, log=log)
                 hashes = configure(wine, paths, log)
                 wine.stop_server(env, log)
                 pe_cache.prepare(verified_webview(prefix,runtime), old.pe_cache)
-            finally:
-                wine.stop_server(env, log)
             version = old.desktop_version()
             activate(paths, prefix, runtime, hashes, runtime_sha, version)
         except (Exception, KeyboardInterrupt) as exc:

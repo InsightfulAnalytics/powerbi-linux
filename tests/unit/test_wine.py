@@ -68,9 +68,31 @@ class PrefixTests(unittest.TestCase):
         env, log = {'WINEPREFIX': str(PREFIX)}, Path('/state/maintenance.log')
         with patch.object(wine.subprocess, 'run') as kill, patch.object(wine, 'run') as wait:
             Prefix(PREFIX, RUNTIME).stop_server(env, log)
-        kill.assert_called_once_with(['/data/runtimes/def/bin/wineserver', '-k'], env=env, capture_output=True)
+        kill.assert_called_once_with(['/data/runtimes/def/bin/wineserver', '-k'], env=env, capture_output=True,
+                                     timeout=10)
         self.assertEqual(executed(wait), [(['/data/runtimes/def/bin/wineserver', '-w'],
                                           {'env': env, 'timeout': 30, 'log': log})])
+
+    def test_a_server_that_ignores_kill_does_not_hang_the_stop(self):
+        hung = wine.subprocess.TimeoutExpired(['wineserver', '-k'], 10)
+        with patch.object(wine.subprocess, 'run', side_effect=hung), patch.object(wine, 'run') as wait:
+            Prefix(PREFIX, RUNTIME).stop_server({}, None)
+        wait.assert_called_once()  # -w still runs and reports a server that will not stop
+
+    def test_a_failed_stop_never_hides_the_error_that_ended_the_step(self):
+        stop_failed = common.Error('Command could not complete: wineserver')
+        prefix = Recording(PREFIX, RUNTIME, respond=lambda argv, **options: (_ for _ in ()).throw(stop_failed)
+                           if argv[-1] == '-w' else None)
+        with self.assertRaisesRegex(common.Error, 'configure failed'):
+            with provision.stopping_wine(prefix, {}, None):
+                raise common.Error('configure failed')
+        with self.assertRaisesRegex(common.Error, 'wineserver'):
+            with provision.stopping_wine(prefix, {}, None):
+                pass  # After a successful step, a failed stop is still reported.
+        ok = Recording(PREFIX, RUNTIME)
+        with provision.stopping_wine(ok, {}, None):
+            pass
+        self.assertEqual([argv[-1] for argv in ok.commands()], ['-k', '-w'])
 
     def test_compile(self):
         with tempfile.TemporaryDirectory() as directory:
