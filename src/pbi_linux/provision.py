@@ -11,7 +11,7 @@ import uuid
 import zipfile
 from . import assets, builds, fonts as font_files, patches, pe_cache, webview, resources
 from .common import Error, checksum as normalized_checksum, atomic_json, busy, check_digest, digest, read_json, run, wine_env
-from .installation import BIN, Installation, desktop_version, pe_cache_dir  # BIN: still provision.BIN to tools
+from .installation import BIN, Installation, desktop_version, pe_cache_dir  # BIN re-exported for tools and tests
 
 FLAGS = resources.BASE_BROWSER_FLAGS
 

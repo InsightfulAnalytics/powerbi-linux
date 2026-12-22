@@ -51,14 +51,16 @@ class Installation:
     def load(cls, paths):
         """The validated record in paths.active; every release wrote these keys."""
         raw = read_json(paths.active)
-        if not isinstance(raw, dict):
-            raise Error('Cannot read metadata: ' + str(paths.active))
-        for key, base in [('prefix', paths.data/'profiles'), ('runtime', paths.data/'runtimes')]:
-            file = Path(raw[key])
-            if not file.is_absolute() or not file.resolve().is_relative_to(base.resolve()):
-                raise Error('Invalid managed installation path')
-        return cls(raw['prefix'], raw['runtime'], raw['patches'], raw['runtime_sha256'], paths.cache,
-                   raw.get('powerbi_version'), raw.get('recipe_id'))
+        try:
+            for key, base in [('prefix', paths.data/'profiles'), ('runtime', paths.data/'runtimes')]:
+                directory = Path(raw[key])
+                if not directory.is_absolute() or not directory.resolve().is_relative_to(base.resolve()):
+                    raise Error('Invalid managed installation path')
+            return cls(raw['prefix'], raw['runtime'], raw['patches'], raw['runtime_sha256'], paths.cache,
+                       raw.get('powerbi_version'), raw.get('recipe_id'))
+        except (KeyError, TypeError, ValueError, AttributeError):
+            # A hand-edited or truncated file: callers handle Error only.
+            raise Error('Cannot read metadata: ' + str(paths.active)) from None
 
     @property
     def bin(self):
@@ -68,9 +70,9 @@ class Installation:
     def pe_cache(self):
         return pe_cache_dir(self.cache, self.prefix)
 
-    def desktop_version(self, runtime=None):
-        """The recorded Desktop version, else that of runtime (by default its own runtime)."""
-        return desktop_version(self.powerbi_version, self.runtime if runtime is None else runtime)
+    def desktop_version(self):
+        """The recorded Desktop version, else its runtime's."""
+        return desktop_version(self.powerbi_version, self.runtime)
 
     def verify_patches(self):
         """Raise ChecksumError unless every patched file still has its recorded hash."""

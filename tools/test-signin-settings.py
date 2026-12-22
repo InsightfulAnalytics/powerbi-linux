@@ -18,7 +18,7 @@ from pbi_linux.installation import Installation
 def main():
     active = Installation.load(Paths())
     prefix, runtime = active.prefix, active.runtime
-    app = prefix / 'drive_c/Program Files/Microsoft Power BI Desktop/bin'
+    app = active.bin
     out = ROOT / '.local/signin-settings' / datetime.datetime.now().strftime('%Y%m%d-%H%M%S-%f')
     out.mkdir(parents=True, mode=0o700)
     fixture = out / 'settings'

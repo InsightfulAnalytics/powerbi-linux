@@ -65,7 +65,7 @@ class InstallationTests(unittest.TestCase):
             with self.assertRaisesRegex(common.Error, 'Invalid managed installation path'):
                 self.record(**changes)
 
-    def test_missing_or_damaged_metadata_fails_as_before(self):
+    def test_missing_or_damaged_metadata_is_refused(self):
         with self.assertRaisesRegex(common.Error, 'Cannot read metadata'):
             Installation.load(self.paths)
         self.paths.active.write_text('{broken')
@@ -76,7 +76,7 @@ class InstallationTests(unittest.TestCase):
             metadata = common.read_json(self.paths.active)
             del metadata[key]
             self.paths.active.write_text(json.dumps(metadata))
-            with self.assertRaises(KeyError):
+            with self.assertRaisesRegex(common.Error, 'Cannot read metadata'):
                 Installation.load(self.paths)
 
     def test_derived_paths(self):
@@ -91,7 +91,6 @@ class InstallationTests(unittest.TestCase):
         self.assertEqual(installed.desktop_version(), '2.159.883.0')
         other = self.paths.data / 'runtimes/other'
         common.atomic_json(other / 'runtime.json', {'sources': {}})
-        self.assertEqual(installed.desktop_version(other), builds.FALLBACK)
         self.assertEqual(desktop_version(None, other), builds.FALLBACK)
         (self.runtime / 'runtime.json').unlink()
         with self.assertRaisesRegex(common.Error, 'Cannot read metadata'):
@@ -134,6 +133,14 @@ class InstallationTests(unittest.TestCase):
             checks = cli.doctor(self.paths)['checks']
         self.assertIn({'name': 'integrity', 'ok': False, 'detail': 'Cannot read metadata: ' + str(self.paths.active)},
                       checks)
+
+    def test_damaged_metadata_is_an_error_callers_handle(self):
+        good = {'prefix': str(self.prefix), 'runtime': str(self.runtime), 'patches': {}, 'runtime_sha256': 'a' * 64}
+        for damaged in ([], {}, {**good, 'patches': None}, {**good, 'prefix': 5},
+                        {k: v for k, v in good.items() if k != 'runtime_sha256'}):
+            common.atomic_json(self.paths.active, damaged)
+            with self.subTest(damaged=damaged), self.assertRaisesRegex(common.Error, 'Cannot read metadata'):
+                Installation.load(self.paths)
 
     def test_only_the_record_reads_active_json(self):
         for file in SRC.glob('*.py'):

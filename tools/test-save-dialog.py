@@ -22,7 +22,7 @@ def main():
     from pbi_linux.installation import Installation
     active = Installation.load(Paths())
     prefix, runtime = active.prefix, active.runtime
-    bin_dir = prefix / 'drive_c/Program Files/Microsoft Power BI Desktop/bin'
+    bin_dir = active.bin
     desktop = bin_dir / 'Microsoft.PowerBI.Client.Windows.dll'
     before = digest(desktop)
     if before != active.patches[desktop.name]:

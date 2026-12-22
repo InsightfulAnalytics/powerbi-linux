@@ -22,7 +22,7 @@ def main():
     installed = Installation.load(Paths())
     runtime, prefix = installed.runtime, installed.prefix
     assets.verify_runtime(runtime)
-    app = prefix/'drive_c/Program Files/Microsoft Power BI Desktop/bin'
+    app = installed.bin
     helper = a.helper or app/'PowerBICacheCompatibility.dll'
     output = ROOT/'.local/cache-compatibility'/datetime.datetime.now().strftime('%Y%m%d-%H%M%S-%f')
     output.mkdir(parents=True, mode=0o700)

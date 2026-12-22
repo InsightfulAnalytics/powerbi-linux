@@ -209,7 +209,7 @@ def leftover_prefixes(paths):
     """(prefix, runtime) for each managed prefix that still has Wine processes."""
     try:
         installation = active(paths)
-    except (Error, OSError, KeyError, TypeError, ValueError):
+    except (Error, OSError):
         # stop must still end the session when the metadata is damaged.
         return []
     prefix, runtime = installation.prefix, installation.runtime
