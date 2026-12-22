@@ -41,12 +41,14 @@ def doctor(paths):
     components = {}
     def add(name, ok, detail):
         checks.append({'name':name, 'ok':bool(ok), 'detail':detail})
-    for check in host.checks():
+    distribution, *rest = host.DOCTOR_CHECKS
+    for check in host.checks((distribution,)):
         add(*check)
-        if check.name == 'distribution':
-            add('maintenance', not paths.maintenance.exists(),
-                'No incomplete maintenance' if not paths.maintenance.exists() else
-                'In-place maintenance did not finish; run repair or repeat update. No automatic rollback is available')
+    add('maintenance', not paths.maintenance.exists(),
+        'No incomplete maintenance' if not paths.maintenance.exists() else
+        'In-place maintenance did not finish; run repair or repeat update. No automatic rollback is available')
+    for check in host.checks(rest):
+        add(*check)
     add('installation', paths.active.exists(), 'Run setup to create a managed installation')
     if paths.active.exists():
         try:

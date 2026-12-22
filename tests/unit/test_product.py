@@ -573,9 +573,10 @@ class ProductTests(unittest.TestCase):
             self.paths.socket.touch()
             return ''
         # The host checks are host.py's (test_host); this test is about the service command.
-        with patch.dict(os.environ,{'XDG_CURRENT_DESKTOP':'GNOME'}), patch.object(launch.host,'require'), \
+        with patch.dict(os.environ,{'XDG_CURRENT_DESKTOP':'GNOME'}), patch.object(launch.host,'require') as required, \
              patch.object(launch,'run',side_effect=run), patch.object(launch,'request',return_value={'ok':True}):
             launch.open_file(self.paths,None)
+        required.assert_called_once_with()
         cmd=commands[0]
         self.assertEqual(cmd[-3:],['-m','pbi_linux','_session'])
         self.assertTrue(any(x.startswith('--setenv=PYTHONPATH=') for x in cmd))

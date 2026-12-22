@@ -25,9 +25,9 @@ class Check(NamedTuple):
 TOOLS = ('systemd-run', 'ntlm_auth', 'cabextract')
 LIBRARIES = ('libvulkan.so.1', 'libodbc.so.2')
 # Doctor's report order.
-ALL = ('distribution', 'architecture', 'wayland', *TOOLS, *LIBRARIES, 'user-service-manager')
+DOCTOR_CHECKS = ('distribution', 'architecture', 'wayland', *TOOLS, *LIBRARIES, 'user-service-manager')
 # What open checks before it starts a session, in this order.
-LAUNCH = ('distribution', 'architecture', 'wayland', 'ntlm_auth')
+LAUNCH_CHECKS = ('distribution', 'architecture', 'wayland', 'ntlm_auth')
 # open's wording where doctor's detail is a value or a label rather than an instruction.
 LAUNCH_ERRORS = {'architecture': 'Only x86_64 is supported',
                  'wayland': 'A native Wayland desktop session is required'}
@@ -49,7 +49,7 @@ def wayland_socket(environ):
     return socket if socket.is_socket() else None
 
 
-def checks(names=ALL, environ=None, os_release=None, machine=None, which=None, load=None, run=None):
+def checks(names=DOCTOR_CHECKS, environ=None, os_release=None, machine=None, which=None, load=None, run=None):
     """Yield the named checks in order; lazily, so require stops at the first failure."""
     environ = os.environ if environ is None else environ
     info = platforms.release(os_release)
@@ -86,6 +86,6 @@ def checks(names=ALL, environ=None, os_release=None, machine=None, which=None, l
 
 def require(**inputs):
     """Raise open's error for the first launch check that fails."""
-    for check in checks(LAUNCH, **inputs):
+    for check in checks(LAUNCH_CHECKS, **inputs):
         if not check.ok:
             raise Error(LAUNCH_ERRORS.get(check.name, check.detail))

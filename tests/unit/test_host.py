@@ -131,12 +131,12 @@ class HostTests(unittest.TestCase):
         self.assertEqual(asked, ['ntlm_auth'])
 
     def test_doctor_reports_maintenance_between_distribution_and_architecture(self):
-        checks = [host.Check(name, True, name) for name in host.ALL]
+        fake = lambda names: iter([host.Check(name, True, name) for name in names])
         xdg = {name: str(self.root / name) for name in
                ('XDG_DATA_HOME', 'XDG_CONFIG_HOME', 'XDG_CACHE_HOME', 'XDG_STATE_HOME', 'XDG_RUNTIME_DIR')}
-        with patch.dict(os.environ, xdg), patch.object(cli.host, 'checks', return_value=iter(checks)):
+        with patch.dict(os.environ, xdg), patch.object(cli.host, 'checks', side_effect=fake):
             names = [c['name'] for c in cli.doctor(common.Paths())['checks']]
-        self.assertEqual(names[:11], ['distribution', 'maintenance', *host.ALL[1:], 'installation'])
+        self.assertEqual(names[:11], ['distribution', 'maintenance', *host.DOCTOR_CHECKS[1:], 'installation'])
 
 
 if __name__ == '__main__':
