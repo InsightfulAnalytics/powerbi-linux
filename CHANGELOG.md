@@ -4,6 +4,14 @@
 
 ### Unreleased — product repository and upstream review
 
+- Let `repair`, `update`, `uninstall` and `connector install` run seconds
+  after the last Desktop window closes. They refused while the closing
+  session's Desktop and Wine helpers were still exiting; now they wait up to
+  30 seconds for the session to finish closing, and refuse after 10 seconds if
+  a Desktop is still running. `open` also waits up to 30 seconds (was 20) for a
+  closing session. `stop` no longer says a repair or update is running when
+  another command, such as setup or uninstall, holds the maintenance lock.
+
 - Check the host in one place, `src/pbi_linux/host.py`, for `doctor` and
   `open`. A missing `ntlm_auth` in `doctor` now gives the distribution's
   install command, as `open` already did. A relative `WAYLAND_DISPLAY` is no

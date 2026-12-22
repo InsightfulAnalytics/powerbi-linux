@@ -135,13 +135,18 @@ def run(args, *, env=None, cwd=None, timeout=120, log=None, success_codes=(0,)):
     return getattr(result, 'stdout', '') or ''
 
 
+def _profiles(paths):
+    """WINEPREFIX values of the managed profiles start with this."""
+    return (str(paths.data / 'profiles') + '/').encode()
+
+
 def wine_processes(paths):
     """PIDs of Wine processes in any managed prefix, including launches outside our broker.
 
     A shell or script that merely exported WINEPREFIX is not one: only programs
     of a managed runtime or another Wine (wine, wine-preloader, wineserver) count.
     """
-    profiles = (str(paths.data / 'profiles') + '/').encode()
+    profiles = _profiles(paths)
     runtimes = paths.data / 'runtimes'
     for proc in Path('/proc').iterdir():
         if not proc.name.isdigit():
@@ -159,3 +164,36 @@ def wine_processes(paths):
 
 def busy(paths):
     return next(wine_processes(paths), None) is not None
+
+
+def desktop_prefixes(processes=Path('/proc')):
+    """The WINEPREFIX of each running PBIDesktop process, whoever started it.
+
+    Desktop starts another Desktop itself for File > Open with a report already
+    open, for a recent file and for a restart; the broker never sees those start.
+    """
+    for process in processes.iterdir():
+        if not process.name.isdigit():
+            continue
+        try:
+            # Wine shows the Windows path as the command line; the loader's own
+            # arguments (wine PBIDesktop.exe ...) are visible until it does.
+            arguments = (process / 'cmdline').read_bytes().split(b'\0')[:2]
+            if not any(re.split(rb'[\\/]', value)[-1].lower() == b'pbidesktop.exe' for value in arguments):
+                continue
+            environment = (process / 'environ').read_bytes().split(b'\0')
+        except OSError:
+            continue  # Gone, or another user's process.
+        for value in environment:
+            if value.startswith(b'WINEPREFIX='):
+                yield value.removeprefix(b'WINEPREFIX=')
+
+
+def desktop_running(prefix, processes=Path('/proc')):
+    """True while a PBIDesktop process of this prefix exists."""
+    return str(prefix).encode() in desktop_prefixes(processes)
+
+
+def desktop_open(paths, processes=Path('/proc')):
+    """True while a PBIDesktop process of any managed prefix exists."""
+    return any(prefix.startswith(_profiles(paths)) for prefix in desktop_prefixes(processes))

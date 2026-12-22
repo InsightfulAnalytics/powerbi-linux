@@ -132,7 +132,7 @@ class ReliabilityTests(unittest.TestCase):
             raise common.LockBusy(name)
             yield
         with patch.object(self.paths, 'lock', side_effect=lock), patch.object(coordination, 'starting', return_value=False):
-            with self.assertRaisesRegex(common.Error, 'repair or update is still running'):
+            with self.assertRaisesRegex(common.Error, 'Another pbi-linux command, such as setup, repair, update or uninstall, is still running'):
                 launch.stop(self.paths)
         self.assertEqual(attempts, [5])
 

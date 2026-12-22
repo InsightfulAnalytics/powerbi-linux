@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 import ast
+import io
 import os
 from pathlib import Path
 import re
@@ -27,18 +28,6 @@ class MaintenanceTests(unittest.TestCase):
         environment.start()
         self.addCleanup(environment.stop)
         self.paths = common.Paths()
-
-    def hold(self, name, seconds):
-        """Hold a lock in another thread; returns once it is held."""
-        held = threading.Event()
-        def holder():
-            with self.paths.lock(name):
-                held.set()
-                time.sleep(seconds)
-        thread = threading.Thread(target=holder)
-        thread.start()
-        self.addCleanup(thread.join)
-        self.assertTrue(held.wait(5))
 
     def test_an_idle_installation_runs_its_maintenance_under_the_lock(self):
         with coordination.maintenance(self.paths):
@@ -78,20 +67,76 @@ class MaintenanceTests(unittest.TestCase):
         with self.paths.lock(coordination.MAINTENANCE):
             pass
 
+    def broker(self, seconds):
+        """Hold the session lock in another thread; returns an Event set on release."""
+        held, released = threading.Event(), threading.Event()
+        def holder():
+            with self.paths.lock(coordination.SESSION):
+                held.set()
+                time.sleep(seconds)
+            released.set()
+        thread = threading.Thread(target=holder)
+        thread.start()
+        self.addCleanup(thread.join)
+        self.assertTrue(held.wait(5))
+        return released
+
     def test_a_closing_session_is_waited_for(self):
-        self.hold(coordination.SESSION, .3)
+        released = self.broker(.3)
+        with patch('sys.stderr', new_callable=io.StringIO) as stderr, coordination.maintenance(self.paths):
+            self.assertTrue(released.is_set())
+        self.assertIn('Waiting up to 30 seconds for Power BI to finish closing', stderr.getvalue())
+
+    def test_an_idle_installation_does_not_announce_a_wait(self):
+        with patch('sys.stderr', new_callable=io.StringIO) as stderr, coordination.maintenance(self.paths):
+            pass
+        self.assertEqual(stderr.getvalue(), '')
+
+    def test_wine_and_a_desktop_still_exiting_after_the_last_window_are_waited_out(self):
+        released = self.broker(.6)
         started = time.monotonic()
-        with coordination.maintenance(self.paths):
-            self.assertGreaterEqual(time.monotonic() - started, .2)
+        def desktop_open(paths):
+            return time.monotonic() - started < .3
+        with patch.object(coordination, 'DESKTOP_EXIT_WAIT', .4), \
+                patch.object(coordination, 'desktop_open', side_effect=desktop_open), \
+                patch.object(coordination, 'busy', side_effect=lambda paths: not released.is_set()), \
+                patch('sys.stderr', new_callable=io.StringIO):
+            with coordination.maintenance(self.paths):
+                self.assertTrue(released.is_set())
+
+    def test_an_open_desktop_is_refused_after_its_exit_wait(self):
+        self.broker(2)
+        started = time.monotonic()
+        with patch.object(coordination, 'DESKTOP_EXIT_WAIT', .3), \
+                patch.object(coordination, 'desktop_open', return_value=True), \
+                patch('sys.stderr', new_callable=io.StringIO):
+            with self.assertRaisesRegex(common.Error, 'Close all managed Power BI windows'):
+                with coordination.maintenance(self.paths):
+                    self.fail('Maintenance ran beside Desktop')
+        self.assertLess(time.monotonic() - started, 1.5)
+
+    def test_a_desktop_that_restarts_itself_is_called_an_open_window(self):
+        self.broker(2)
+        started = time.monotonic()
+        def desktop_open(paths):
+            return time.monotonic() - started > .5
+        with patch.object(coordination, 'DESKTOP_EXIT_WAIT', .3), patch.object(coordination, 'SESSION_WAIT', 1), \
+                patch.object(coordination, 'desktop_open', side_effect=desktop_open), \
+                patch('sys.stderr', new_callable=io.StringIO):
+            with self.assertRaisesRegex(common.Error, 'Close all managed Power BI windows'):
+                with coordination.maintenance(self.paths):
+                    self.fail('Maintenance ran beside Desktop')
 
     def test_a_session_that_does_not_close_is_refused_kindly(self):
-        with self.paths.lock(coordination.SESSION), patch.object(coordination, 'SESSION_WAIT', .2):
+        with self.paths.lock(coordination.SESSION), patch.object(coordination, 'SESSION_WAIT', .2), \
+                patch.object(coordination, 'desktop_open', return_value=False), \
+                patch('sys.stderr', new_callable=io.StringIO):
             with self.assertRaisesRegex(common.Error, 'still closing.*pbi-linux stop'):
                 with coordination.maintenance(self.paths):
                     self.fail('Maintenance ran beside a closing session')
 
     def test_wine_left_by_the_closed_session_is_still_refused(self):
-        with patch.object(coordination, 'busy', side_effect=[False, True]):
+        with patch.object(coordination, 'busy', return_value=True):
             with self.assertRaisesRegex(common.Error, 'Close all managed Power BI windows'):
                 with coordination.maintenance(self.paths):
                     self.fail('Maintenance ran beside Wine')

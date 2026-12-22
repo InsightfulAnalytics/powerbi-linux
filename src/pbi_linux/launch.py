@@ -3,13 +3,12 @@
 import json
 import os
 from pathlib import Path
-import re
 import signal
 import socket
 import subprocess
 import sys
 import time
-from .common import Error, Paths, busy, installation_token, read_json, run, wine_processes
+from .common import Error, Paths, busy, desktop_running, installation_token, read_json, run, wine_processes
 from .provision import active, settings, verified_webview
 from .theme import ThemeSync
 from . import coordination, host, patches, pe_cache, resources
@@ -92,29 +91,6 @@ def request(paths, filename, diagnostics=False):
         return value
 
 
-def desktop_running(prefix, processes=Path('/proc')):
-    """True while a PBIDesktop process of this prefix exists, whoever started it.
-
-    Desktop starts another Desktop itself for File > Open with a report already
-    open, for a recent file and for a restart; the broker never sees those start.
-    """
-    marker = b'WINEPREFIX=' + str(prefix).encode()
-    for process in processes.iterdir():
-        if not process.name.isdigit():
-            continue
-        try:
-            # Wine shows the Windows path as the command line; the loader's own
-            # arguments (wine PBIDesktop.exe ...) are visible until it does.
-            arguments = (process / 'cmdline').read_bytes().split(b'\0')[:2]
-            if not any(re.split(rb'[\\/]', value)[-1].lower() == b'pbidesktop.exe' for value in arguments):
-                continue
-            if marker in (process / 'environ').read_bytes().split(b'\0'):
-                return True
-        except OSError:
-            continue  # Gone, or another user's process.
-    return False
-
-
 # How long stop lets Wine shut down cleanly before it kills what is left.
 STOP_WAIT = 10
 
@@ -123,7 +99,7 @@ def stop(paths):
     """Force-quit this installation's Power BI: every window closes without saving.
 
     A session start holds the maintenance lock for at most LAUNCH_WAIT, so stop
-    waits for it instead of refusing; a repair or update is never interrupted.
+    waits for it instead of refusing; any other holder is never interrupted.
     """
     waited_for_start = False
     for wait in (coordination.STOP_LOCK_WAIT, coordination.LAUNCH_WAIT):
@@ -142,7 +118,8 @@ def stop(paths):
     if waited_for_start:
         raise Error('Power BI is still starting or another operation took over; '
                     'run pbi-linux stop again in a moment')
-    raise Error('A repair or update is still running; wait for it to finish, then run pbi-linux stop again')
+    raise Error('Another pbi-linux command, such as setup, repair, update or uninstall, is still running; '
+                'wait for it to finish, then run pbi-linux stop again')
 
 
 def _stop(paths):
