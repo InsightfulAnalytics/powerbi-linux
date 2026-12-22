@@ -81,9 +81,9 @@ class ProcessTests(unittest.TestCase):
                 launch.stop(self.paths)
             self.assertFalse(self.paths.socket.exists(), metadata)
 
-    def test_stop_never_interrupts_a_repair(self):
+    def test_stop_never_interrupts_maintenance(self):
         with self.paths.lock('maintenance'), patch.object(launch.subprocess, 'run') as run:
-            with self.assertRaisesRegex(common.Error, 'repair or update is still running'):
+            with self.assertRaisesRegex(common.Error, 'Another pbi-linux command is still running'):
                 launch.stop(self.paths)
         run.assert_not_called()
 

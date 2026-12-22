@@ -152,6 +152,22 @@ class ProductTests(unittest.TestCase):
         process(22, ['pbidesktop.EXE', 'Z:\\tmp\\Report.pbip'])
         self.assertTrue(launch.desktop_running(prefix, processes))
 
+    def test_desktop_open_means_a_desktop_in_any_managed_profile(self):
+        processes = self.root/'proc'
+        def process(pid, wineprefix):
+            folder = processes/str(pid)
+            folder.mkdir(parents=True)
+            (folder/'cmdline').write_bytes(b'C:\\Program Files\\Microsoft Power BI Desktop\\bin\\PBIDesktop.exe\0')
+            (folder/'environ').write_bytes(b'WINEPREFIX=' + str(wineprefix).encode() + b'\0')
+        processes.mkdir()
+        self.assertFalse(common.desktop_open(self.paths, processes))
+        process(10, self.root/'elsewhere/profiles/fixture')
+        process(11, str(self.paths.data/'profiles'))  # The folder itself is no prefix.
+        process(12, str(self.paths.data/'profiles-old/fixture'))
+        self.assertFalse(common.desktop_open(self.paths, processes))
+        process(13, self.paths.data/'profiles/another')
+        self.assertTrue(common.desktop_open(self.paths, processes))
+
     def test_source_export_excludes_model_cache_credentials_and_binaries(self):
         project=self.root/'standalone'
         actual=Path(__file__).resolve().parents[2]

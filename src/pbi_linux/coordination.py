@@ -13,11 +13,14 @@ launch: held by a session start only (open).
 session: held by the broker until it has stopped its Wine server.
 """
 import contextlib
-from .common import Error, LockBusy, busy  # LockBusy re-exported: callers catch it here
+import sys
+from .common import Error, LockBusy, busy, desktop_open  # LockBusy re-exported: callers catch it here
 
 MAINTENANCE = 'maintenance'
 LAUNCH = 'launch'
 SESSION = 'session'
+# The commands that hold the maintenance lock, for stop to name when it is busy.
+MAINTAINERS = 'setup, repair, update, uninstall, connector install, profile or another stop'
 
 # A launch holds its lock while a closing session finishes (SESSION_WAIT), the
 # next one starts (START_WAIT) and answers (20 s).
@@ -38,6 +41,13 @@ def wait_for_closing_session(paths):
     the prefix's Wine server, which would also kill Wine processes started for
     a new session or for maintenance in those seconds.
     """
+    try:
+        with paths.lock(SESSION):
+            return
+    except LockBusy:
+        pass
+    print('Power BI is closing; waiting up to ' + str(SESSION_WAIT) + ' seconds for it to finish.',
+          file=sys.stderr, flush=True)
     try:
         with paths.lock(SESSION, wait=SESSION_WAIT):
             pass
@@ -65,15 +75,16 @@ def launching(paths):
 def maintenance(paths):
     """Hold the maintenance lock with no Power BI of this installation running.
 
-    Raises LockBusy if another operation holds the lock, and Error if Wine runs
-    in a managed profile or a session is still closing.
+    Raises LockBusy if another operation holds the lock, and Error if a Desktop
+    or other Wine runs in a managed profile or a session is still closing.
     """
     message = 'Close all managed Power BI windows before maintenance. ' + STUCK_HELP
     with paths.lock(MAINTENANCE):
-        if busy(paths):
+        if desktop_open(paths):
             raise Error(message)
-        # A session that is still closing stops its Wine server last; maintenance
-        # started in those seconds would lose its own Wine processes.
+        # Wine with no Desktop is usually a session whose last window just closed:
+        # its broker ends Wine's helpers within seconds and stops its server last,
+        # which would also kill Wine processes maintenance started meanwhile.
         wait_for_closing_session(paths)
         if busy(paths):
             raise Error(message)
