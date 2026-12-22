@@ -17,7 +17,8 @@ import sys
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'src'))
 from pbi_linux import assets
-from pbi_linux.common import Paths, read_json, wine_env
+from pbi_linux.common import Paths, wine_env
+from pbi_linux.installation import Installation
 
 CHECKS = 4
 
@@ -30,7 +31,7 @@ def main():
     parser.add_argument('--runtime', type=Path, help='Verified runtime; defaults to the installed runtime')
     parser.add_argument('--engine', choices=['docker', 'podman'], default='docker')
     args = parser.parse_args()
-    runtime = (args.runtime or Path(read_json(Paths().active)['runtime'])).resolve()
+    runtime = (args.runtime or Installation.load(Paths()).runtime).resolve()
     manifest = assets.verify_runtime(runtime)
     stamp = datetime.datetime.now().strftime('%Y%m%d-%H%M%S-%f')
     output = ROOT / '.local/two-desktops' / stamp

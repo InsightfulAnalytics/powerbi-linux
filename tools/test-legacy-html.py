@@ -9,12 +9,13 @@ import sys
 
 root = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(root / 'src'))
-from pbi_linux.common import Paths, read_json, wine_env
+from pbi_linux.common import Paths, wine_env
+from pbi_linux.installation import Installation
 
 
 def main():
-    installed = read_json(Paths().active)
-    prefix, runtime = Path(installed['prefix']), Path(installed['runtime'])
+    installed = Installation.load(Paths())
+    prefix, runtime = installed.prefix, installed.runtime
     if not prefix.is_dir():
         raise RuntimeError('Installed profile is missing')
     output = root / '.local/legacy-html' / datetime.datetime.now().strftime('%Y%m%d-%H%M%S-%f')

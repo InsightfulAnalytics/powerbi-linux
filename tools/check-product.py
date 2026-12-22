@@ -15,6 +15,7 @@ import xml.etree.ElementTree as ET
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'src'))
 from pbi_linux.common import Paths, Error, busy, read_json
+from pbi_linux.installation import Installation
 
 # These are independent coverage obligations, not successes inferred from unit tests.
 UI_GAPS = [
@@ -45,11 +46,13 @@ def qa_environment(root, original=None):
     data = root / 'data/powerbi-linux'
     if data.resolve() == production.data.resolve():
         raise Error('QA installation must differ from the current user installation')
+    # Read directly, not with Installation.load: the QA installation is not the one
+    # this process's Paths() names. The check below confines its prefix instead.
     metadata = read_json(data / 'active.json')
     prefix = Path(metadata['prefix'])
     if not prefix.resolve().is_relative_to(data.resolve() / 'profiles'):
         raise Error('QA prefix escapes the dedicated QA data directory')
-    if production.active.exists() and prefix.resolve() == Path(read_json(production.active)['prefix']).resolve():
+    if production.active.exists() and prefix.resolve() == Installation.load(production).prefix.resolve():
         raise Error('QA installation points at the production prefix')
     if not prefix.is_dir():
         raise Error('QA prefix is missing; provision the dedicated installation first')

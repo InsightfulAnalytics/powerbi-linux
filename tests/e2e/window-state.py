@@ -114,9 +114,9 @@ def main():
     if window():
         raise Error('A window titled %r is already open' % TITLE)
     installed=active(Paths())
-    wine=Path(installed['runtime'])/'bin/wine'
+    wine=installed.runtime/'bin/wine'
     # The installation's own Wine: a shell's WINESERVER or WINELOADER is dropped.
-    env=dict(wine_env(installed['prefix']),WINEDEBUG='-all')
+    env=dict(wine_env(installed.prefix),WINEDEBUG='-all')
     failures=[]
 
     probe=Probe(wine,exe,env,['maximized','12','after-fixed'])

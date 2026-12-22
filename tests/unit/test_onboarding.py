@@ -220,7 +220,7 @@ class GuidedSetupTests(unittest.TestCase):
         runtime.mkdir()
         common.atomic_json(runtime / 'runtime.json', {'sources': {'powerbi': {'version': 'new-unsupported'}}})
         with self.assertRaisesRegex(common.Error, 'recipe differs'):
-            provision.require_recipe({}, runtime)
+            provision.require_recipe(None, runtime)
 
     def test_interrupted_setup_reports_how_to_resume_without_traceback(self):
         error = io.StringIO()
@@ -236,7 +236,7 @@ class GuidedSetupTests(unittest.TestCase):
         runtime = self.paths.data / 'runtimes/legacy'
         runtime.mkdir(parents=True)
         common.atomic_json(runtime / 'runtime.json', {'sources': {'powerbi': self.lock['powerbi']}})
-        provision.require_recipe({}, runtime)
+        provision.require_recipe(None, runtime)
         prefix = self.paths.data / 'profiles/fixture'
         provision.activate(self.paths, prefix, runtime, {}, self.sha)
         metadata = common.read_json(self.paths.active)
@@ -283,11 +283,11 @@ class GuidedSetupTests(unittest.TestCase):
                 '--runtime', str(self.payload), '--runtime-sha256', 'a' * 64))
 
     def install(self, version, sha):
-        runtime = self.root / 'runtimes' / sha
+        runtime = self.paths.data / 'runtimes' / sha
         runtime.mkdir(parents=True, exist_ok=True)
         (runtime / 'runtime.json').write_text(json.dumps({'version': version}))
-        self.paths.data.mkdir(parents=True, exist_ok=True)
-        self.paths.active.write_text(json.dumps({'runtime': str(runtime), 'runtime_sha256': sha}))
+        self.paths.active.write_text(json.dumps({'prefix': str(self.paths.data / 'profiles/test'), 'runtime': str(runtime),
+                                                 'patches': {}, 'runtime_sha256': sha}))
 
     def test_update_does_not_replace_a_newer_or_local_runtime_unasked(self):
         # The published runtime here is 1.0.0. A local build can carry corrections

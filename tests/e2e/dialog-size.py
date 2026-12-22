@@ -49,7 +49,7 @@ def main():
         p.error('Compile tests/e2e/dialog-size-probe.cs into --probes first')
     from websocket import create_connection
     installed=active(Paths())
-    prefix,runtime=Path(installed['prefix']),Path(installed['runtime'])
+    prefix,runtime=installed.prefix,installed.runtime
     # The installation's own Wine: a shell's WINESERVER or WINELOADER is dropped.
     env=dict(wine_env(prefix),WINEDEBUG='-all')
     def page():

@@ -11,6 +11,7 @@ import zipfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'src'))
 from pbi_linux import connectors, common, provision
+from pbi_linux.installation import Installation
 
 
 class ConnectorTests(unittest.TestCase):
@@ -92,7 +93,7 @@ class ConnectorTests(unittest.TestCase):
         paths = SimpleNamespace(cache=self.root / 'cache', lock=self._lock)
         with patch.object(connectors, 'recipe', return_value=self.recipe), \
                 patch.object(provision, 'idle'), \
-                patch.object(provision, 'active', return_value={'prefix': str(prefix)}), \
+                patch.object(provision, 'active', return_value=Installation(prefix, self.root / 'runtime', {}, 'a' * 64, paths.cache)), \
                 patch.object(connectors.assets, 'download', return_value=self.archive), \
                 patch.object(connectors, 'atomic_json', side_effect=common.Error('activation failed')):
             with self.assertRaisesRegex(common.Error, 'activation failed'):

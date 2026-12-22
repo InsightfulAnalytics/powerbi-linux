@@ -101,7 +101,7 @@ def install(paths, *, accept_license=False):
     config = configuration(selected['version'])
     with paths.lock():
         idle(paths)
-        prefix = Path(active(paths)['prefix'])
+        prefix = active(paths).prefix
         current = status(prefix)
         if current['state'] == 'installed':
             return current

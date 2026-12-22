@@ -7,7 +7,7 @@ import shlex
 import subprocess
 from .common import atomic_json, read_json
 from . import icons
-from .provision import resource_root
+from .provision import active, resource_root
 
 DESKTOP_ID = 'powerbi-linux.desktop'
 MIMES = ['application/x-powerbi-pbix', 'application/x-powerbi-pbip', 'application/x-powerbi-pbir']
@@ -21,8 +21,8 @@ def refresh_icon(paths, installation=None):
     if installation is None:
         if not paths.active.exists():
             return
-        installation = read_json(paths.active)
-    icon = icons.install_original(paths, installation['prefix'])
+        installation = active(paths)
+    icon = icons.install_original(paths, installation.prefix)
     if icon is None:
         return
     try:

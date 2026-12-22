@@ -70,6 +70,17 @@ class ProcessTests(unittest.TestCase):
                 with self.assertRaisesRegex(common.Error, 'Access denied.*log out'):
                     launch.stop(self.paths)
 
+    def test_stop_ends_its_session_even_with_incomplete_installation_metadata(self):
+        stopped = subprocess.CompletedProcess([], 5, '', '')
+        for metadata in ('{}', '[]', '{"prefix": "/outside", "runtime": "/outside"}'):
+            self.paths.data.mkdir(parents=True, exist_ok=True)
+            self.paths.active.write_text(metadata)
+            self.paths.socket.parent.mkdir(parents=True, exist_ok=True)
+            self.paths.socket.touch()
+            with patch.object(launch.subprocess, 'run', return_value=stopped):
+                launch.stop(self.paths)
+            self.assertFalse(self.paths.socket.exists(), metadata)
+
     def test_stop_never_interrupts_a_repair(self):
         with self.paths.lock('maintenance'), patch.object(launch.subprocess, 'run') as run:
             with self.assertRaisesRegex(common.Error, 'repair or update is still running'):

@@ -166,11 +166,11 @@ def keep_installed_runtime(paths, item):
     """Refuse to replace a newer or locally built runtime with the published one unasked."""
     if not paths.active.is_file():
         return  # Maintenance reports the missing installation.
-    installed = read_json(paths.active)
-    if installed.get('runtime_sha256') == item['sha256']:
+    installed = provision.active(paths)
+    if installed.runtime_sha256 == item['sha256']:
         return
     try:
-        version = read_json(Path(installed.get('runtime', '')) / 'runtime.json').get('version')
+        version = read_json(installed.runtime / 'runtime.json').get('version')
     except Error:
         version = None
     current, offered = runtime_order(version), runtime_order(item['version'])

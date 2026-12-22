@@ -93,7 +93,7 @@ def probe(output, baseline, candidate):
     with paths.lock():
         provision.idle(paths)
         installed = provision.active(paths)
-        runtime, prefix = Path(installed['runtime']), Path(installed['prefix'])
+        runtime, prefix = installed.runtime, installed.prefix
         assets.verify_runtime(runtime)
         app = prefix / provision.BIN
         check_digest(app / 'Microsoft.MashupEngine.dll', recipe['engine_sha256'])
@@ -104,7 +104,7 @@ def probe(output, baseline, candidate):
         win = lambda p: 'Z:' + str(p.resolve()).replace('/', '\\')
         exe = output / 'OdbcEnvironmentProbe.exe'
         results = {'passed': False, 'network_attempted': False,
-                   'runtime_sha256': installed['runtime_sha256'],
+                   'runtime_sha256': installed.runtime_sha256,
                    'candidate_sha256': digest(dll), 'report_modified': False}
         try:
             commands = [

@@ -10,8 +10,8 @@ import socket
 import subprocess
 import sys
 import time
-from .common import Error, LockBusy, Paths, busy, installation_token, check_digest, read_json, run, wine_processes
-from .provision import active, BIN, settings, verified_webview
+from .common import Error, LockBusy, Paths, busy, installation_token, read_json, run, wine_processes
+from .provision import active, settings, verified_webview
 from .theme import ThemeSync
 from . import patches, pe_cache, resources, platforms
 
@@ -39,7 +39,7 @@ def file_argument(value):
 
 
 def environment(paths, installation):
-    runtime, prefix = Path(installation['runtime']), Path(installation['prefix'])
+    runtime, prefix = installation.runtime, installation.prefix
     env = dict(os.environ)
     for name in list(env):
         if name.startswith(('PBI_', 'COMPlus_', 'APPDOMAIN_MANAGER_', 'WEBVIEW2_')):
@@ -48,7 +48,7 @@ def environment(paths, installation):
     env.pop('XAUTHORITY', None)
     for name in ('WINELOADER', 'WINESERVER', 'WINEDLLPATH', 'WINEARCH'):
         env.pop(name, None)
-    if patches.DESKTOP_CONFIG not in installation['patches']:
+    if patches.DESKTOP_CONFIG not in installation.patches:
         # A profile repaired before PBIDesktop.exe.config named the manager. The CLR
         # clears these variables after reading them, so only this first Desktop gets
         # the manager; a Desktop it starts itself crashes. Repair moves it into the config.
@@ -60,7 +60,7 @@ def environment(paths, installation):
                DXVK_LOG_PATH=str(paths.state), DXVK_LOG_LEVEL='error')
     config = settings(paths)
     env['WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS'] = resources.browser_flags(config)
-    cache = paths.cache/'pe'/prefix.name
+    cache = installation.pe_cache
     browser=verified_webview(prefix,runtime)
     if browser.parent.parent.name=='powerbi-linux-webview':
         env['WEBVIEW2_BROWSER_EXECUTABLE_FOLDER']='C:\\powerbi-linux-webview\\'+browser.parent.name
@@ -69,8 +69,7 @@ def environment(paths, installation):
     else:
         # Missing or stale backing must never be used, and open never rebuilds it.
         print('PE cache is stale; using the regular Wine loader. Run pbi-linux repair.', file=sys.stderr)
-    for name, sha in installation['patches'].items():
-        check_digest(prefix/BIN/name, sha)
+    installation.verify_patches()
     return env
 
 
@@ -210,9 +209,10 @@ def leftover_prefixes(paths):
     """(prefix, runtime) for each managed prefix that still has Wine processes."""
     try:
         installation = active(paths)
-    except (Error, OSError):
+    except (Error, OSError, KeyError, TypeError, ValueError):
+        # stop must still end the session when the metadata is damaged.
         return []
-    prefix, runtime = Path(installation['prefix']), Path(installation['runtime'])
+    prefix, runtime = installation.prefix, installation.runtime
     return [(prefix, runtime)] if busy(paths) and (runtime/'bin/wineserver').exists() else []
 
 
@@ -298,7 +298,7 @@ def broker(paths, diagnostics=False):
 def _broker(paths, diagnostics):
     installation = active(paths)
     env = environment(paths, installation)
-    prefix, runtime = Path(installation['prefix']), Path(installation['runtime'])
+    prefix, runtime = installation.prefix, installation.runtime
     flags = env['WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS']
     if diagnostics:
         captures = paths.state/'diagnostic-captures'
@@ -368,7 +368,7 @@ def _broker(paths, diagnostics):
                             args.append(converted)
                         log_path = paths.state/'session.log'
                         with log_path.open('ab') as log:
-                            child = subprocess.Popen([str(x) for x in args], cwd=prefix/BIN, env=env,
+                            child = subprocess.Popen([str(x) for x in args], cwd=installation.bin, env=env,
                                                      stdout=log, stderr=log, stdin=subprocess.DEVNULL)
                         children.append(child)
                         started = True

@@ -10,6 +10,7 @@ import zlib
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]/'src'))
 from pbi_linux import icons, desktop
 from pbi_linux.common import Paths
+from pbi_linux.installation import Installation
 
 
 def png():
@@ -62,7 +63,7 @@ class IconTests(unittest.TestCase):
                 self.assertEqual(icons.install_original(paths,prefix),result)
             entry=paths.data.parent/'applications'/desktop.DESKTOP_ID;entry.parent.mkdir(parents=True)
             entry.write_text('[Desktop Entry]\nType=Application\nName=Power BI\nExec=preserve-launcher %f\nIcon=powerbi-linux\n')
-            desktop.refresh_icon(paths,{'prefix':str(prefix)})
+            desktop.refresh_icon(paths,Installation(prefix,Path(tmp)/'runtime',{},'a'*64,paths.cache))
             self.assertIn('Icon='+str(result),entry.read_text());self.assertIn('Exec=preserve-launcher %f',entry.read_text())
             result.unlink();foreign=Path(tmp)/'foreign.png';foreign.write_bytes(b'foreign');result.symlink_to(foreign)
             self.assertIsNone(icons.install_original(paths,prefix));self.assertEqual(foreign.read_bytes(),b'foreign')

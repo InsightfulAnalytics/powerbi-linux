@@ -11,7 +11,8 @@ from types import SimpleNamespace
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'src'))
-from pbi_linux.common import Paths, digest, read_json, wine_env
+from pbi_linux.common import Paths, digest, wine_env
+from pbi_linux.installation import Installation
 from pbi_linux import theme
 
 
@@ -23,8 +24,8 @@ def main():
     prefix, runtime = args.prefix.resolve(), args.runtime.resolve()
     if not prefix.is_relative_to(ROOT / '.local') or not (prefix / 'system.reg').is_file():
         parser.error('Use a populated disposable prefix under the repository .local/ directory')
-    production = Paths().active
-    if production.exists() and prefix == Path(read_json(production)['prefix']).resolve():
+    production = Paths()
+    if production.active.exists() and prefix == Installation.load(production).prefix.resolve():
         parser.error('The production prefix cannot be used for this test')
     output = ROOT / '.local/theme-tests' / datetime.datetime.now().strftime('%Y%m%d-%H%M%S-%f')
     output.mkdir(parents=True, mode=0o700)

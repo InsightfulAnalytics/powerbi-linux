@@ -38,8 +38,8 @@ def main():
         parser.error('Supply existing synthetic PBIX/PBIP/PBIR files')
     paths=Paths();installed=active(paths)
     args.output.mkdir(parents=True,exist_ok=False)
-    result={'runtime_sha256':installed['runtime_sha256'],'diagnostic_mode':False,'documents':[]}
-    prefix,runtime=Path(installed['prefix']),Path(installed['runtime'])
+    result={'runtime_sha256':installed.runtime_sha256,'diagnostic_mode':False,'documents':[]}
+    prefix,runtime=installed.prefix,installed.runtime
     probe_env=dict(os.environ,WINEPREFIX=str(prefix),WINEDEBUG='-all')
     for name in ('APPDOMAIN_MANAGER_ASM','APPDOMAIN_MANAGER_TYPE'):
         probe_env.pop(name,None)

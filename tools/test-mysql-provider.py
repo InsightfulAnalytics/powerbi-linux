@@ -10,7 +10,8 @@ import sys
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'src'))
-from pbi_linux.common import Paths, read_json, wine_env
+from pbi_linux.common import Paths, wine_env
+from pbi_linux.installation import Installation
 from pbi_linux import connectors
 
 
@@ -20,8 +21,8 @@ def main():
     args = parser.parse_args()
     if args.loopback_port is not None and not 1 <= args.loopback_port <= 65535:
         parser.error('Port must be 1–65535')
-    active = read_json(Paths().active)
-    prefix, runtime = Path(active['prefix']), Path(active['runtime'])
+    active = Installation.load(Paths())
+    prefix, runtime = active.prefix, active.runtime
     if not connectors.status(prefix)['verified']:
         raise RuntimeError('Install the managed MySQL recipe before running this test')
     out = ROOT / '.local/mysql-provider' / datetime.datetime.now().strftime('%Y%m%d-%H%M%S-%f')

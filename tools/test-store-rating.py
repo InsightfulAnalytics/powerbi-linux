@@ -10,23 +10,24 @@ import sys
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'src'))
 from pbi_linux import assets
-from pbi_linux.common import Paths, read_json, wine_env, digest
+from pbi_linux.common import Paths, wine_env, digest
+from pbi_linux.installation import Installation
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--assembly-dir', type=Path, help='Optional private candidate directory')
     a = parser.parse_args()
-    installed = read_json(Paths().active)
-    runtime = Path(installed['runtime'])
+    installed = Installation.load(Paths())
+    runtime = installed.runtime
     assets.verify_runtime(runtime)
-    app = Path(installed['prefix']) / 'drive_c/Program Files/Microsoft Power BI Desktop/bin'
+    app = installed.bin
     target = a.assembly_dir.resolve() if a.assembly_dir else app
     output = ROOT / '.local/store-rating' / datetime.datetime.now().strftime('%Y%m%d-%H%M%S-%f')
     output.mkdir(parents=True, mode=0o700)
     win = lambda p: 'Z:' + str(p).replace('/', chr(92))
     exe = output / 'RatingProbe.exe'
-    env = wine_env(installed['prefix'])
+    env = wine_env(installed.prefix)
     result = {'passed': False, 'scope': 'Offline Store rating entrypoint with null dependencies',
               'publication_tested': False, 'report_modified': False,
               'assembly_sha256': digest(target / 'Microsoft.PowerBI.Client.Windows.dll')}

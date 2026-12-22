@@ -11,15 +11,16 @@ import sys
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'src'))
 from pbi_linux import assets
-from pbi_linux.common import Paths, read_json, wine_env, digest
+from pbi_linux.common import Paths, wine_env, digest
+from pbi_linux.installation import Installation
 
 
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument('--helper', type=Path, help='Optional signed private candidate helper')
     a = p.parse_args()
-    installed = read_json(Paths().active)
-    runtime, prefix = Path(installed['runtime']), Path(installed['prefix'])
+    installed = Installation.load(Paths())
+    runtime, prefix = installed.runtime, installed.prefix
     assets.verify_runtime(runtime)
     app = prefix/'drive_c/Program Files/Microsoft Power BI Desktop/bin'
     helper = a.helper or app/'PowerBICacheCompatibility.dll'

@@ -39,7 +39,7 @@ def main():
     from websocket import create_connection
     paths=Paths()
     installed=active(paths)
-    prefix,runtime=Path(installed['prefix']),Path(installed['runtime'])
+    prefix,runtime=installed.prefix,installed.runtime
     a.output.mkdir(parents=True,exist_ok=False)
     env=dict(os.environ,WINEPREFIX=str(prefix),WINEDEBUG='-all')
     for var in ('APPDOMAIN_MANAGER_ASM','APPDOMAIN_MANAGER_TYPE'):
@@ -105,7 +105,7 @@ def main():
             'source_mtime':file.stat().st_mtime,
             'source_age_seconds':round(time.time()-file.stat().st_mtime,3),
             'window':windows[0]})
-    result={'schema':1,'runtime_sha256':installed['runtime_sha256'],
+    result={'schema':1,'runtime_sha256':installed.runtime_sha256,
             'ui_refresh_requested':False,'model_total_verified':False,
             'visual_certified':False,'save_reopen_certified':False,'samples':[]}
     # Never stop an existing user session or adopt a session we did not start.

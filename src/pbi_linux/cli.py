@@ -8,7 +8,7 @@ import shutil
 import subprocess
 import sys
 from . import __version__, assets, autorecovery, builds, dialog_serializers, options_show, launch, provision, desktop, resources, legacy_html, signin, connectors, patches, text_pickers, tooltips, onboarding, platforms
-from .common import Error, Paths, busy, read_json, check_digest, checksum, atomic_json, digest
+from .common import Error, Paths, busy, read_json, checksum, atomic_json, digest
 
 
 def doctor(paths):
@@ -41,28 +41,27 @@ def doctor(paths):
     if paths.active.exists():
         try:
             installed = provision.active(paths)
-            manifest = assets.verify_runtime(installed['runtime'])
+            manifest = assets.verify_runtime(installed.runtime)
             components = {'runtime': manifest.get('version', 'unknown'),
-                          'powerbi': provision.desktop_version(installed, installed['runtime'])}
-            provision.require_recipe(installed, installed['runtime'])
+                          'powerbi': installed.desktop_version()}
+            provision.require_recipe(installed, installed.runtime)
             build = builds.get(components['powerbi'])
             for name in ('wine','dxvk'):
                 components[name] = manifest.get('sources',{}).get(name,{})
             components['memory'] = provision.settings(paths)
             try:
-                connector = connectors.status(installed['prefix'])
+                connector = connectors.status(installed.prefix)
                 components['connectors'] = [connector]
                 add('connectors', connector['state'] != 'installed' or connector['verified'], connector['detail'])
             except (Error, OSError, KeyError, ValueError) as exc:
                 add('connectors', False, str(exc))
-            for name, sha in installed['patches'].items():
-                check_digest(Path(installed['prefix'])/provision.BIN/name, sha)
+            installed.verify_patches()
             add('integrity', True, 'Runtime and installed patches verified')
             try:
-                source = provision.verified_webview(Path(installed['prefix']),Path(installed['runtime']))
+                source = provision.verified_webview(installed.prefix, installed.runtime)
                 components['webview2'] = source.parent.name
                 add('webview2', True, 'Fixed WebView2 runtime verified')
-                cache = provision.pe_cache.status(source, paths.cache/'pe'/Path(installed['prefix']).name)
+                cache = provision.pe_cache.status(source, installed.pe_cache)
                 add('pe-cache', cache != 'stale', {
                     'current': 'PE cache verified',
                     'moved': 'PE cache verified; the next open renames it to the moved WebView2 file',
@@ -70,18 +69,18 @@ def doctor(paths):
             except (Error, OSError) as exc:
                 add('webview2', False, str(exc) + '; close Desktop and run pbi-linux repair')
             try:
-                missing = legacy_html.missing_registrations(installed['prefix'])
+                missing = legacy_html.missing_registrations(installed.prefix)
                 issues = []
                 if missing:
                     issues.append('Missing registry entries: ' + ', '.join(missing))
-                if installed['patches'].get('Microsoft.Mashup.Client.UI.dll') != patches.ui_patched_hash(components['powerbi']):
+                if installed.patches.get('Microsoft.Mashup.Client.UI.dll') != patches.ui_patched_hash(components['powerbi']):
                     issues.append('Legacy HTML assembly patch is missing or outdated')
                 add('legacy-html', not issues,
                     '; '.join(issues) + '; close Desktop and run pbi-linux repair' if issues else
                     'Wine HTML registrations, credential dialog, source list, permissions serializer and Options layout/selection/native resize patches are present')
             except (Error, OSError, ValueError) as exc:
                 add('legacy-html', False, str(exc))
-            assembly = Path(installed['prefix']) / provision.BIN / 'Microsoft.PowerBI.Client.Windows.dll'
+            assembly = installed.bin / 'Microsoft.PowerBI.Client.Windows.dll'
             try:
                 patched = signin.resource_hash(assembly.read_bytes()) == signin.RESOURCE_PATCHED_SHA256
                 add('sign-in-dialog', patched,
@@ -90,15 +89,15 @@ def doctor(paths):
             except (Error, OSError, ValueError) as exc:
                 add('sign-in-dialog', False, str(exc))
             try:
-                cache_patched = patches.CACHE_COMPAT in installed['patches'] and b'PowerBICacheCompatibility' in assembly.read_bytes()
+                cache_patched = patches.CACHE_COMPAT in installed.patches and b'PowerBICacheCompatibility' in assembly.read_bytes()
                 add('cache-restore', cache_patched,
                     'Linguistic JSON normalization is present' if cache_patched else
                     'Cache compatibility patch is missing; close Desktop and run repair')
-                frame_patched = patches.WINDOW_FRAME in installed['patches'] and b'PowerBIWindowFrame' in assembly.read_bytes()
+                frame_patched = patches.WINDOW_FRAME in installed.patches and b'PowerBIWindowFrame' in assembly.read_bytes()
                 add('window-frame', frame_patched,
                     'Custom client frame and transparent resize zones are present' if frame_patched else
                     'Window frame correction is missing; close Desktop and run repair')
-                manager_configured = patches.DESKTOP_CONFIG in installed['patches']
+                manager_configured = patches.DESKTOP_CONFIG in installed.patches
                 if build.config_sha256:
                     add('desktop-instances', manager_configured,
                         'A Desktop started by Desktop loads the compatibility manager' if manager_configured else
@@ -109,13 +108,13 @@ def doctor(paths):
             except (Error, OSError, ValueError) as exc:
                 # Keep the names a successful run reports, so JSON readers find them.
                 names = ['cache-restore', 'window-frame']
-                if build.config_sha256 or patches.DESKTOP_CONFIG in installed['patches']:
+                if build.config_sha256 or patches.DESKTOP_CONFIG in installed.patches:
                     names.append('desktop-instances')
                 for name in names:
                     if not any(check['name'] == name for check in checks):
                         add(name, False, str(exc))
             if build.dialogs_verified:
-                ui = Path(installed['prefix']) / provision.BIN / 'Microsoft.Mashup.Client.UI.dll'
+                ui = installed.bin / 'Microsoft.Mashup.Client.UI.dll'
                 try:
                     serializers = dialog_serializers.patched(ui.read_bytes())
                     add('dialog-serializers', serializers,
@@ -132,7 +131,7 @@ def doctor(paths):
                 except (Error, OSError) as exc:
                     add('options-dialog', False, str(exc))
                 try:
-                    assembly = Path(installed['prefix']) / provision.BIN / 'Microsoft.PowerBI.Client.Windows.dll'
+                    assembly = installed.bin / 'Microsoft.PowerBI.Client.Windows.dll'
                     recovery = autorecovery.resource_hash(assembly.read_bytes()) == autorecovery.RESOURCE_PATCHED_SHA256
                     add('auto-recovery-dialog', recovery,
                         'Auto recovery dialog serializer patch is present' if recovery else
@@ -141,8 +140,8 @@ def doctor(paths):
                 except (Error, OSError) as exc:
                     add('auto-recovery-dialog', False, str(exc))
             try:
-                picker_patched = (installed['patches'].get(text_pickers.DOCUMENT) == tooltips.PATCHED_SHA256
-                                  and digest(Path(installed['prefix']) / provision.BIN / text_pickers.DOCUMENT)
+                picker_patched = (installed.patches.get(text_pickers.DOCUMENT) == tooltips.PATCHED_SHA256
+                                  and digest(installed.bin / text_pickers.DOCUMENT)
                                   == tooltips.PATCHED_SHA256)
                 add('text-pickers', picker_patched,
                     'In-page font and size selectors are present' if picker_patched else
@@ -243,7 +242,7 @@ def main(argv=None):
             if args.operation == 'install':
                 result = connectors.install(paths, accept_license=args.accept_license)
             else:
-                result = connectors.status(provision.active(paths)['prefix'])
+                result = connectors.status(provision.active(paths).prefix)
             print(json.dumps(result, indent=2))
         elif args.command in ('repair','update'):
             if args.command == 'update':
