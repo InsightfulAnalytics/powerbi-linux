@@ -139,18 +139,18 @@ class ProductTests(unittest.TestCase):
                      'Z:\\tmp\\Report.pbip'], wineprefix=str(prefix) + '-other')
         process(13, ['PBIDesktop.exe'], environ=False)  # Exited between the two reads.
         process(14, [])  # A zombie has no command line.
-        self.assertFalse(launch.desktop_running(prefix, processes))
+        self.assertFalse(common.desktop_running(prefix, processes))
         # The form Wine shows for a Desktop that Desktop started itself.
         process(20, ['C:\\Program Files\\Microsoft Power BI Desktop\\bin\\PBIDesktop.exe',
                      'Z:\\tmp\\Report.pbip'])
-        self.assertTrue(launch.desktop_running(prefix, processes))
+        self.assertTrue(common.desktop_running(prefix, processes))
         shutil.rmtree(processes/'20')
         # The broker's own start: wine PBIDesktop.exe, before and after Wine renames it.
         process(21, ['/opt/runtime/bin/wine', 'PBIDesktop.exe', 'Z:\\tmp\\Report.pbip'])
-        self.assertTrue(launch.desktop_running(prefix, processes))
+        self.assertTrue(common.desktop_running(prefix, processes))
         shutil.rmtree(processes/'21')
         process(22, ['pbidesktop.EXE', 'Z:\\tmp\\Report.pbip'])
-        self.assertTrue(launch.desktop_running(prefix, processes))
+        self.assertTrue(common.desktop_running(prefix, processes))
 
     def test_desktop_open_means_a_desktop_in_any_managed_profile(self):
         processes = self.root/'proc'

@@ -14,22 +14,26 @@ session: held by the broker until it has stopped its Wine server.
 """
 import contextlib
 import sys
+import time
 from .common import Error, LockBusy, busy, desktop_open  # LockBusy re-exported: callers catch it here
 
 MAINTENANCE = 'maintenance'
 LAUNCH = 'launch'
 SESSION = 'session'
-# The commands that hold the maintenance lock, for stop to name when it is busy.
-MAINTAINERS = 'setup, repair, update, uninstall, connector install, profile or another stop'
 
 # A launch holds its lock while a closing session finishes (SESSION_WAIT), the
-# next one starts (START_WAIT) and answers (20 s).
-SESSION_WAIT = 20
+# next one starts (START_WAIT) and answers (20 s). A broker can take about 26 s
+# to close after its last Desktop: 10 s idle, its theme watcher (up to 8 s) and
+# the Wine server stop (up to 7 s).
+SESSION_WAIT = 30
 START_WAIT = 45
 LAUNCH_WAIT = SESSION_WAIT + START_WAIT + 20
 # stop first waits this long for the maintenance lock, then LAUNCH_WAIT more
 # only if a session start holds it.
 STOP_LOCK_WAIT = 5
+# Desktop can outlive its last window for a few seconds while it shuts down;
+# maintenance takes one still running after this long for an open window.
+DESKTOP_EXIT_WAIT = 10
 
 STUCK_HELP = 'If Power BI is stuck, run pbi-linux stop to force it to quit (unsaved changes are lost)'
 
@@ -41,13 +45,6 @@ def wait_for_closing_session(paths):
     the prefix's Wine server, which would also kill Wine processes started for
     a new session or for maintenance in those seconds.
     """
-    try:
-        with paths.lock(SESSION):
-            return
-    except LockBusy:
-        pass
-    print('Power BI is closing; waiting up to ' + str(SESSION_WAIT) + ' seconds for it to finish.',
-          file=sys.stderr, flush=True)
     try:
         with paths.lock(SESSION, wait=SESSION_WAIT):
             pass
@@ -80,12 +77,34 @@ def maintenance(paths):
     """
     message = 'Close all managed Power BI windows before maintenance. ' + STUCK_HELP
     with paths.lock(MAINTENANCE):
-        if desktop_open(paths):
-            raise Error(message)
-        # Wine with no Desktop is usually a session whose last window just closed:
-        # its broker ends Wine's helpers within seconds and stops its server last,
-        # which would also kill Wine processes maintenance started meanwhile.
-        wait_for_closing_session(paths)
+        _wait_for_session_end(paths, message)
         if busy(paths):
             raise Error(message)
         yield
+
+
+def _wait_for_session_end(paths, message):
+    """Wait for a session whose last window just closed, unless a window is open.
+
+    Its Desktop and Wine's helpers exit within seconds, and its broker stops the
+    Wine server last, which would also kill Wine processes maintenance started
+    meanwhile. A Desktop still running after DESKTOP_EXIT_WAIT has a window open.
+    """
+    started = time.monotonic()
+    announced = False
+    while True:
+        try:
+            with paths.lock(SESSION):
+                return
+        except LockBusy:
+            pass
+        waited = time.monotonic() - started
+        if waited >= DESKTOP_EXIT_WAIT and desktop_open(paths):
+            raise Error(message)
+        if waited >= SESSION_WAIT:
+            raise Error('Power BI is still closing. Try again in a few seconds. ' + STUCK_HELP)
+        if not announced:
+            print('Waiting up to ' + str(SESSION_WAIT) + ' seconds for Power BI to finish closing.',
+                  file=sys.stderr, flush=True)
+            announced = True
+        time.sleep(.2)

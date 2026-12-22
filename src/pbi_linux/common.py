@@ -135,13 +135,18 @@ def run(args, *, env=None, cwd=None, timeout=120, log=None, success_codes=(0,)):
     return getattr(result, 'stdout', '') or ''
 
 
+def _profiles(paths):
+    """WINEPREFIX values of the managed profiles start with this."""
+    return (str(paths.data / 'profiles') + '/').encode()
+
+
 def wine_processes(paths):
     """PIDs of Wine processes in any managed prefix, including launches outside our broker.
 
     A shell or script that merely exported WINEPREFIX is not one: only programs
     of a managed runtime or another Wine (wine, wine-preloader, wineserver) count.
     """
-    profiles = (str(paths.data / 'profiles') + '/').encode()
+    profiles = _profiles(paths)
     runtimes = paths.data / 'runtimes'
     for proc in Path('/proc').iterdir():
         if not proc.name.isdigit():
@@ -191,5 +196,4 @@ def desktop_running(prefix, processes=Path('/proc')):
 
 def desktop_open(paths, processes=Path('/proc')):
     """True while a PBIDesktop process of any managed prefix exists."""
-    profiles = (str(paths.data / 'profiles') + '/').encode()
-    return any(prefix.startswith(profiles) for prefix in desktop_prefixes(processes))
+    return any(prefix.startswith(_profiles(paths)) for prefix in desktop_prefixes(processes))

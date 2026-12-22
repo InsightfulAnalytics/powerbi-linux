@@ -118,7 +118,7 @@ def stop(paths):
     if waited_for_start:
         raise Error('Power BI is still starting or another operation took over; '
                     'run pbi-linux stop again in a moment')
-    raise Error('Another pbi-linux command is still running (' + coordination.MAINTAINERS + '); '
+    raise Error('Another pbi-linux command, such as setup, repair, update or uninstall, is still running; '
                 'wait for it to finish, then run pbi-linux stop again')
 
 
