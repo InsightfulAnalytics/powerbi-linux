@@ -24,6 +24,9 @@ SESSION = 'session'
 SESSION_WAIT = 20
 START_WAIT = 45
 LAUNCH_WAIT = SESSION_WAIT + START_WAIT + 20
+# stop first waits this long for the maintenance lock, then LAUNCH_WAIT more
+# only if a session start holds it.
+STOP_LOCK_WAIT = 5
 
 STUCK_HELP = 'If Power BI is stuck, run pbi-linux stop to force it to quit (unsaved changes are lost)'
 
@@ -49,6 +52,13 @@ def starting(paths):
             return False
     except LockBusy:
         return True
+
+
+@contextlib.contextmanager
+def launching(paths):
+    """Hold a session start: launches take turns, and maintenance excludes it at once."""
+    with paths.lock(LAUNCH, wait=LAUNCH_WAIT), paths.lock(MAINTENANCE):
+        yield
 
 
 @contextlib.contextmanager

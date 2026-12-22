@@ -99,7 +99,7 @@ class Paths:
             directory.mkdir(parents=True, exist_ok=True, mode=0o700)
 
     @contextlib.contextmanager
-    def lock(self, name='maintenance', wait=0):
+    def lock(self, name, wait=0):
         """Hold an exclusive lock; wait up to that many seconds for its current holder."""
         self.create()
         with (self.session / (name + '.lock')).open('a') as lock:

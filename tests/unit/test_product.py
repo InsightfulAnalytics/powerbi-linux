@@ -63,9 +63,9 @@ class ProductTests(unittest.TestCase):
             common.run(['wine','installer.exe'],success_codes=(0,194))
 
     def test_lock_serializes_open_and_maintenance(self):
-        with self.paths.lock():
+        with self.paths.lock('maintenance'):
             with self.assertRaises(common.Error):
-                with self.paths.lock():
+                with self.paths.lock('maintenance'):
                     self.fail('Acquired an already held maintenance lock')
 
     def test_lock_waits_a_bounded_time_for_its_holder(self):
@@ -116,7 +116,7 @@ class ProductTests(unittest.TestCase):
             launch.open_file(self.paths, None)
             first.join()
             self.assertEqual(order, ['start', 'end', 'start', 'end'])
-            with self.paths.lock():
+            with self.paths.lock('maintenance'):
                 with self.assertRaisesRegex(common.Error, 'maintenance'):
                     launch.open_file(self.paths, None)
             with self.paths.lock('launch'), patch.object(coordination, 'LAUNCH_WAIT', .1):

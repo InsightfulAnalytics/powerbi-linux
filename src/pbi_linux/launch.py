@@ -14,7 +14,6 @@ from .common import Error, Paths, busy, installation_token, read_json, run, wine
 from .provision import active, settings, verified_webview
 from .theme import ThemeSync
 from . import coordination, patches, pe_cache, resources, platforms
-from .coordination import STUCK_HELP
 
 def session_unit(data):
     token = installation_token(data)
@@ -87,7 +86,7 @@ def request(paths, filename, diagnostics=False):
                     raise Error('Invalid session response')
                 response.extend(chunk)
         except (TimeoutError, ConnectionResetError, BrokenPipeError) as exc:
-            raise Error('The Power BI session did not answer. Try again in a few seconds. ' + STUCK_HELP) from exc
+            raise Error('The Power BI session did not answer. Try again in a few seconds. ' + coordination.STUCK_HELP) from exc
         value = json.loads(response)
         if not value.get('ok'):
             raise Error(value.get('error', 'Power BI launch failed'))
@@ -128,7 +127,7 @@ def stop(paths):
     waits for it instead of refusing; a repair or update is never interrupted.
     """
     waited_for_start = False
-    for wait in (5, coordination.LAUNCH_WAIT):
+    for wait in (coordination.STOP_LOCK_WAIT, coordination.LAUNCH_WAIT):
         if wait == coordination.LAUNCH_WAIT:
             if not coordination.starting(paths):
                 break
@@ -193,7 +192,7 @@ def open_file(paths, value, diagnostics=False):
     # during a cold start) take turns: the second waits for the first to bring the
     # session up instead of being refused as if maintenance were running. Maintenance
     # itself still excludes a launch at once, in both directions.
-    with paths.lock(coordination.LAUNCH, wait=coordination.LAUNCH_WAIT), paths.lock(coordination.MAINTENANCE):
+    with coordination.launching(paths):
         if paths.maintenance.exists():
             raise Error('In-place maintenance did not finish. Run repair or repeat update '
                         'before opening Power BI; no automatic rollback is available.')
@@ -210,7 +209,7 @@ def open_file(paths, value, diagnostics=False):
         coordination.wait_for_closing_session(paths)
         if busy(paths):
             raise Error('This installation already has Wine processes without a reachable session. '
-                        'Close its Power BI windows before reopening. ' + STUCK_HELP)
+                        'Close its Power BI windows before reopening. ' + coordination.STUCK_HELP)
         supported, detail = platforms.status()
         if not supported:
             raise Error(detail)
