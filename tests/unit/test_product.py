@@ -3,7 +3,6 @@ import io
 import json
 import os
 from pathlib import Path
-import socket
 import shutil
 import shlex
 import subprocess
@@ -568,21 +567,15 @@ class ProductTests(unittest.TestCase):
         prefix=self.paths.data/'profiles/test'
         prefix.mkdir(parents=True)
         common.atomic_json(self.paths.active,{'prefix':str(prefix),'runtime':str(runtime),'patches':{},'runtime_sha256':'a'*64})
-        display=self.root/'wayland-test'
-        with socket.socket(socket.AF_UNIX) as sock:
-            sock.bind(str(display))
-            commands=[]
-            def run(cmd, **kwargs):
-                commands.append(cmd)
-                self.paths.socket.touch()
-                return ''
-            read_text = Path.read_text
-            def platform_text(file, *args, **kwargs):
-                return 'ID=fedora\n' if file == Path('/etc/os-release') else read_text(file, *args, **kwargs)
-            with patch.dict(os.environ,{'WAYLAND_DISPLAY':str(display), 'XDG_CURRENT_DESKTOP':'GNOME'}), patch.object(launch.shutil,'which',return_value='/usr/bin/tool'), \
-                 patch.object(launch,'run',side_effect=run), patch.object(launch,'request',return_value={'ok':True}), \
-                 patch.object(Path,'read_text',platform_text):
-                launch.open_file(self.paths,None)
+        commands=[]
+        def run(cmd, **kwargs):
+            commands.append(cmd)
+            self.paths.socket.touch()
+            return ''
+        # The host checks are host.py's (test_host); this test is about the service command.
+        with patch.dict(os.environ,{'XDG_CURRENT_DESKTOP':'GNOME'}), patch.object(launch.host,'require'), \
+             patch.object(launch,'run',side_effect=run), patch.object(launch,'request',return_value={'ok':True}):
+            launch.open_file(self.paths,None)
         cmd=commands[0]
         self.assertEqual(cmd[-3:],['-m','pbi_linux','_session'])
         self.assertTrue(any(x.startswith('--setenv=PYTHONPATH=') for x in cmd))

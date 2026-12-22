@@ -1,14 +1,11 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 import argparse
-import ctypes
 import json
-import os
-from pathlib import Path
 import shutil
 import subprocess
 import sys
 from typing import Callable, NamedTuple
-from . import __version__, assets, autorecovery, builds, coordination, dialog_serializers, options_show, launch, provision, desktop, resources, legacy_html, signin, connectors, patches, text_pickers, tooltips, onboarding, platforms
+from . import __version__, assets, autorecovery, builds, coordination, dialog_serializers, options_show, launch, provision, desktop, resources, legacy_html, signin, connectors, patches, text_pickers, tooltips, onboarding, host
 from .common import Error, Paths, busy, read_json, checksum, atomic_json, digest
 
 
@@ -44,27 +41,12 @@ def doctor(paths):
     components = {}
     def add(name, ok, detail):
         checks.append({'name':name, 'ok':bool(ok), 'detail':detail})
-    add('distribution', *platforms.status())
-    add('maintenance', not paths.maintenance.exists(),
-        'No incomplete maintenance' if not paths.maintenance.exists() else
-        'In-place maintenance did not finish; run repair or repeat update. No automatic rollback is available')
-    add('architecture', os.uname().machine == 'x86_64', os.uname().machine)
-    display = os.environ.get('WAYLAND_DISPLAY', '')
-    socket = Path(display) if display.startswith('/') else Path(os.environ.get('XDG_RUNTIME_DIR', '/nonexistent'))/display
-    add('wayland', display and socket.is_socket(), 'Native Wayland session required')
-    for tool in ('systemd-run','ntlm_auth','cabextract'):
-        add(tool, shutil.which(tool), tool + ' must be installed')
-    for library in ('libvulkan.so.1','libodbc.so.2'):
-        try:
-            ctypes.CDLL(library)
-            add(library,True,'Host library is available')
-        except OSError:
-            add(library,False,'Install the project package with DNF, APT or pacman to resolve dependencies')
-    try:
-        bus = subprocess.run(['systemctl','--user','show-environment'], capture_output=True, timeout=5).returncode == 0
-    except (OSError, subprocess.SubprocessError):
-        bus = False  # No systemctl, or a user manager that does not answer.
-    add('user-service-manager', bus, 'A working systemd user session is required')
+    for check in host.checks():
+        add(*check)
+        if check.name == 'distribution':
+            add('maintenance', not paths.maintenance.exists(),
+                'No incomplete maintenance' if not paths.maintenance.exists() else
+                'In-place maintenance did not finish; run repair or repeat update. No automatic rollback is available')
     add('installation', paths.active.exists(), 'Run setup to create a managed installation')
     if paths.active.exists():
         try:

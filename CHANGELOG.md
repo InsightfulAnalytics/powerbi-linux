@@ -4,6 +4,13 @@
 
 ### Unreleased — product repository and upstream review
 
+- Check the host in one place, `src/pbi_linux/host.py`, for `doctor` and
+  `open`. A missing `ntlm_auth` in `doctor` now gives the distribution's
+  install command, as `open` already did. A relative `WAYLAND_DISPLAY` is no
+  longer looked up in the working directory when `XDG_RUNTIME_DIR` is empty,
+  and a system without `/etc/os-release` reads `/usr/lib/os-release` instead
+  of failing `doctor` and `open`.
+
 - Keep every supported Desktop build in one catalog, `src/pbi_linux/builds.py`.
   The installer checksums (`recipes.py`, now removed), the six sets of original
   file checksums, the verified configuration checksums, the list of builds
