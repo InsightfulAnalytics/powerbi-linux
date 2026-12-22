@@ -7,8 +7,36 @@ from pathlib import Path
 import shutil
 import subprocess
 import sys
+from typing import Callable, NamedTuple
 from . import __version__, assets, autorecovery, builds, coordination, dialog_serializers, options_show, launch, provision, desktop, resources, legacy_html, signin, connectors, patches, text_pickers, tooltips, onboarding, platforms
 from .common import Error, Paths, busy, read_json, checksum, atomic_json, digest
+
+
+class ResourceCheck(NamedTuple):
+    """A doctor check of a patched script resource in an installed Desktop file."""
+    name: str
+    file: str
+    applied: Callable[[bytes], bool]
+    ok: str
+    failed: str
+    dialogs_only: bool  # only on builds whose dialogs were verified (Build.dialogs_verified)
+
+
+# In report order: the check every build gets comes before the cache and frame checks.
+RESOURCE_CHECKS = (
+    ResourceCheck('sign-in-dialog', builds.WINDOWS, signin.patched, 'Email dialog serializer patch is present',
+                  'Email dialog serializer is outdated; close Desktop and run pbi-linux repair', False),
+    ResourceCheck('dialog-serializers', builds.UI, dialog_serializers.patched,
+                  'Legacy dialogs serialize their view model without the .NET host',
+                  'OK does nothing in Options, Export template and other legacy dialogs; '
+                  'close Desktop and run pbi-linux repair', True),
+    ResourceCheck('options-dialog', builds.UI, options_show.patched, 'The Options dialog fades in when its page is ready',
+                  'Options opens as an empty frame; close Desktop and run pbi-linux repair', True),
+    ResourceCheck('auto-recovery-dialog', builds.WINDOWS, autorecovery.patched,
+                  'Auto recovery dialog serializer patch is present',
+                  'OK in the Auto recovery dialog does nothing, so Desktop cannot close; '
+                  'close Desktop and run pbi-linux repair', True),
+)
 
 
 def doctor(paths):
@@ -80,20 +108,32 @@ def doctor(paths):
                     'Wine HTML registrations, credential dialog, source list, permissions serializer and Options layout/selection/native resize patches are present')
             except (Error, OSError, ValueError) as exc:
                 add('legacy-html', False, str(exc))
-            assembly = installed.bin / 'Microsoft.PowerBI.Client.Windows.dll'
+            files = {}
+            def read(name):
+                # Each file once; an unreadable one fails every check of it with the same error.
+                if name not in files:
+                    try:
+                        files[name] = (installed.bin / name).read_bytes()
+                    except OSError as exc:
+                        files[name] = exc
+                if isinstance(files[name], OSError):
+                    raise files[name]
+                return files[name]
+            def check_resources(dialogs_only):
+                for check in RESOURCE_CHECKS:
+                    if check.dialogs_only == dialogs_only:
+                        try:
+                            applied = check.applied(read(check.file))
+                            add(check.name, applied, check.ok if applied else check.failed)
+                        except (Error, OSError, ValueError) as exc:
+                            add(check.name, False, str(exc))
+            check_resources(False)
             try:
-                patched = signin.resource_hash(assembly.read_bytes()) == signin.RESOURCE_PATCHED_SHA256
-                add('sign-in-dialog', patched,
-                    'Email dialog serializer patch is present' if patched else
-                    'Email dialog serializer is outdated; close Desktop and run pbi-linux repair')
-            except (Error, OSError, ValueError) as exc:
-                add('sign-in-dialog', False, str(exc))
-            try:
-                cache_patched = patches.CACHE_COMPAT in installed.patches and b'PowerBICacheCompatibility' in assembly.read_bytes()
+                cache_patched = patches.CACHE_COMPAT in installed.patches and b'PowerBICacheCompatibility' in read(builds.WINDOWS)
                 add('cache-restore', cache_patched,
                     'Linguistic JSON normalization is present' if cache_patched else
                     'Cache compatibility patch is missing; close Desktop and run repair')
-                frame_patched = patches.WINDOW_FRAME in installed.patches and b'PowerBIWindowFrame' in assembly.read_bytes()
+                frame_patched = patches.WINDOW_FRAME in installed.patches and b'PowerBIWindowFrame' in read(builds.WINDOWS)
                 add('window-frame', frame_patched,
                     'Custom client frame and transparent resize zones are present' if frame_patched else
                     'Window frame correction is missing; close Desktop and run repair')
@@ -114,31 +154,7 @@ def doctor(paths):
                     if not any(check['name'] == name for check in checks):
                         add(name, False, str(exc))
             if build.dialogs_verified:
-                ui = installed.bin / 'Microsoft.Mashup.Client.UI.dll'
-                try:
-                    serializers = dialog_serializers.patched(ui.read_bytes())
-                    add('dialog-serializers', serializers,
-                        'Legacy dialogs serialize their view model without the .NET host' if serializers else
-                        'OK does nothing in Options, Export template and other legacy dialogs; '
-                        'close Desktop and run pbi-linux repair')
-                except (Error, OSError) as exc:
-                    add('dialog-serializers', False, str(exc))
-                try:
-                    shown = options_show.patched(ui.read_bytes())
-                    add('options-dialog', shown,
-                        'The Options dialog fades in when its page is ready' if shown else
-                        'Options opens as an empty frame; close Desktop and run pbi-linux repair')
-                except (Error, OSError) as exc:
-                    add('options-dialog', False, str(exc))
-                try:
-                    assembly = installed.bin / 'Microsoft.PowerBI.Client.Windows.dll'
-                    recovery = autorecovery.resource_hash(assembly.read_bytes()) == autorecovery.RESOURCE_PATCHED_SHA256
-                    add('auto-recovery-dialog', recovery,
-                        'Auto recovery dialog serializer patch is present' if recovery else
-                        'OK in the Auto recovery dialog does nothing, so Desktop cannot close; '
-                        'close Desktop and run pbi-linux repair')
-                except (Error, OSError) as exc:
-                    add('auto-recovery-dialog', False, str(exc))
+                check_resources(True)
             try:
                 picker_patched = (installed.patches.get(text_pickers.DOCUMENT) == tooltips.PATCHED_SHA256
                                   and digest(installed.bin / text_pickers.DOCUMENT)

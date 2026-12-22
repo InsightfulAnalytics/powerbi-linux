@@ -1,4 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
+from dataclasses import replace
 import hashlib
 from pathlib import Path
 import struct
@@ -12,16 +13,17 @@ from pbi_linux import common, options_show, patches
 from pbi_linux.wine import Recording
 
 SHOW = options_show._SHOW
+RESOURCE = options_show.RESOURCE
 
 
 def synthetic():
     """A stand-in with the real layout: header, marker, the show call, padding."""
-    head = b'/' * (options_show._MARKER_OFFSET - 2) + b'\r\n'
-    body = head + options_show._MARKER + b'_groupTabControl.load();\r\n' + SHOW + b'}\r\n'
-    return body.ljust(options_show._SIZE, b' ')
+    head = b'/' * (RESOURCE.marker_offset - 2) + b'\r\n'
+    body = head + RESOURCE.marker + b'_groupTabControl.load();\r\n' + SHOW + b'}\r\n'
+    return body.ljust(RESOURCE.size, b' ')
 
 
-def assembly(*bodies, size=options_show._SIZE):
+def assembly(*bodies, size=RESOURCE.size):
     data = b'MZ before'
     for body in bodies:
         data += struct.pack('<I', size) + body + b'between'
@@ -32,12 +34,11 @@ class OptionsShowTests(unittest.TestCase):
     def guarded(self):
         """Pin the resource hashes to the synthetic stand-in."""
         body = synthetic()
-        output = body.rstrip(b' ').replace(SHOW, SHOW + options_show._ON_SHOW).ljust(options_show._SIZE, b' ')
-        for name, value in (('_ORIGINAL', hashlib.sha256(body).hexdigest()),
-                            ('_PATCHED', hashlib.sha256(output).hexdigest())):
-            pinned = patch.object(options_show, name, value)
-            pinned.start()
-            self.addCleanup(pinned.stop)
+        output = body.rstrip(b' ').replace(SHOW, SHOW + options_show._ON_SHOW).ljust(RESOURCE.size, b' ')
+        pinned = patch.object(options_show, 'RESOURCE', replace(RESOURCE, original=hashlib.sha256(body).hexdigest(),
+                                                                patched=hashlib.sha256(output).hexdigest()))
+        pinned.start()
+        self.addCleanup(pinned.stop)
         return body, output
 
     def test_the_page_calls_on_show_after_showing_without_auto_size(self):
@@ -64,7 +65,14 @@ class OptionsShowTests(unittest.TestCase):
     def test_a_wrong_length_prefix_is_refused(self):
         body, _ = self.guarded()
         with self.assertRaisesRegex(common.Error, 'Invalid Options dialog resource offset'):
-            options_show.patch_ui(assembly(body, size=options_show._SIZE + 1))
+            options_show.patch_ui(assembly(body, size=RESOURCE.size + 1))
+
+    def test_a_resource_running_past_the_end_of_the_file_is_refused(self):
+        body, _ = self.guarded()
+        with self.assertRaisesRegex(common.Error, 'Invalid Options dialog resource offset'):
+            options_show.patch_ui(struct.pack('<I', RESOURCE.size) + body[:-1])
+        with self.assertRaisesRegex(common.Error, 'Invalid Options dialog resource offset'):
+            options_show.patched(struct.pack('<I', RESOURCE.size) + body[:-1])
 
     def test_unknown_contents_are_refused(self):
         self.guarded()
@@ -74,7 +82,7 @@ class OptionsShowTests(unittest.TestCase):
 
     def test_unexpected_output_is_refused(self):
         body, _ = self.guarded()
-        with patch.object(options_show, '_PATCHED', '0' * 64):
+        with patch.object(options_show, 'RESOURCE', replace(options_show.RESOURCE, patched='0' * 64)):
             with self.assertRaisesRegex(common.Error, 'Unexpected Options dialog patch output'):
                 options_show.patch_ui(assembly(body))
 

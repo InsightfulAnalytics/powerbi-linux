@@ -1,4 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
+from dataclasses import replace
 import hashlib
 from pathlib import Path
 import struct
@@ -11,16 +12,16 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'src'))
 from pbi_linux import common, dialog_serializers, patches
 from pbi_linux.wine import Recording
 
-FLOATING, DROPFORM = dialog_serializers.RESOURCES
+FLOATING, DROPFORM = dialog_serializers.SERIALIZERS
 
 
-def synthetic(resource):
+def synthetic(serializer):
     """A stand-in with the real layout: header, marker, indented body, the call, the anchor."""
-    head = b'/' * (resource.marker_offset - 2) + b'\r\n'
-    lines = [resource.marker, b'    var a = 1;\r\n', resource.call[0]]
-    lines.append(resource.walker_before or resource.walker_after)
-    lines.extend(text + b'\r\n' for text in resource.removed)
-    return (head + b''.join(lines)).ljust(resource.size, b' ')
+    head = b'/' * (serializer.resource.marker_offset - 2) + b'\r\n'
+    lines = [serializer.resource.marker, b'    var a = 1;\r\n', serializer.call[0]]
+    lines.append(serializer.walker_before or serializer.walker_after)
+    lines.extend(text + b'\r\n' for text in serializer.removed)
+    return (head + b''.join(lines)).ljust(serializer.resource.size, b' ')
 
 
 def assembly(*resources):
@@ -30,31 +31,32 @@ def assembly(*resources):
     return data
 
 
-def expected(resource, body):
-    updated = body.replace(resource.call[0], resource.call[1])
-    anchor = resource.walker_before or resource.walker_after
+def expected(serializer, body):
+    updated = body.replace(serializer.call[0], serializer.call[1])
+    anchor = serializer.walker_before or serializer.walker_after
     walker = dialog_serializers._WALKER + b'\r\n'
-    updated = updated.replace(anchor, walker + anchor if resource.walker_before else anchor + walker)
-    for text in resource.removed:
+    updated = updated.replace(anchor, walker + anchor if serializer.walker_before else anchor + walker)
+    for text in serializer.removed:
         updated = updated.replace(text + b'\r\n', b'\r\n')
     lines = [line.lstrip(b' ') for line in updated.rstrip(b' ').split(b'\r\n')]
-    return b'\r\n'.join(lines).ljust(resource.size, b' ')
+    return b'\r\n'.join(lines).ljust(serializer.resource.size, b' ')
+
+
+def pinned(serializer, **hashes):
+    return serializer._replace(resource=replace(serializer.resource, **hashes))
 
 
 class DialogSerializerTests(unittest.TestCase):
     def guarded(self):
         """Pin both resources' hashes to the synthetic stand-ins."""
-        bodies = [synthetic(resource) for resource in (FLOATING, DROPFORM)]
-        outputs = [expected(resource, body) for resource, body in zip((FLOATING, DROPFORM), bodies)]
-        stack = []
-        for resource, body, output in zip((FLOATING, DROPFORM), bodies, outputs):
-            for name, value in (('original', hashlib.sha256(body).hexdigest()),
-                                ('patched', hashlib.sha256(output).hexdigest())):
-                pinned = patch.object(resource, name, value)
-                pinned.start()
-                stack.append(pinned)
-        for pinned in stack:
-            self.addCleanup(pinned.stop)
+        bodies = [synthetic(serializer) for serializer in (FLOATING, DROPFORM)]
+        outputs = [expected(serializer, body) for serializer, body in zip((FLOATING, DROPFORM), bodies)]
+        serializers = tuple(pinned(serializer, original=hashlib.sha256(body).hexdigest(),
+                                   patched=hashlib.sha256(output).hexdigest())
+                            for serializer, body, output in zip((FLOATING, DROPFORM), bodies, outputs))
+        pinning = patch.object(dialog_serializers, 'SERIALIZERS', serializers)
+        pinning.start()
+        self.addCleanup(pinning.stop)
         return bodies, outputs
 
     def test_both_serializers_get_the_walker_in_place(self):
@@ -80,7 +82,7 @@ class DialogSerializerTests(unittest.TestCase):
     def test_a_wrong_length_prefix_is_refused(self):
         bodies, _ = self.guarded()
         source = bytearray(assembly(*bodies))
-        source[9:13] = struct.pack('<I', FLOATING.size + 1)
+        source[9:13] = struct.pack('<I', FLOATING.resource.size + 1)
         with self.assertRaisesRegex(common.Error, 'Invalid floating dialog serializer resource offset'):
             dialog_serializers.patch_ui(bytes(source))
 
@@ -92,7 +94,8 @@ class DialogSerializerTests(unittest.TestCase):
 
     def test_unexpected_output_is_refused(self):
         bodies, _ = self.guarded()
-        with patch.object(FLOATING, 'patched', '0' * 64):
+        floating, dropform = dialog_serializers.SERIALIZERS
+        with patch.object(dialog_serializers, 'SERIALIZERS', (pinned(floating, patched='0' * 64), dropform)):
             with self.assertRaisesRegex(common.Error, 'Unexpected floating dialog serializer patch output'):
                 dialog_serializers.patch_ui(assembly(*bodies))
 
