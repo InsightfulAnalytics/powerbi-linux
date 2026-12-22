@@ -14,6 +14,7 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'src'))
 from pbi_linux import common, launch
+from pbi_linux.installation import Installation
 
 
 class BrokerTests(unittest.TestCase):
@@ -50,7 +51,7 @@ class BrokerTests(unittest.TestCase):
         clock = types.SimpleNamespace(monotonic=lambda: time.monotonic() + self.offset, sleep=time.sleep)
         fake = types.SimpleNamespace(Popen=popen, run=run, DEVNULL=subprocess.DEVNULL,
                                      TimeoutExpired=subprocess.TimeoutExpired)
-        installation = {'prefix': str(self.prefix), 'runtime': str(self.paths.data / 'runtimes/test'), 'patches': {}}
+        installation = Installation(self.prefix, self.paths.data / 'runtimes/test', {}, 'a' * 64, self.paths.cache)
         result = {}
         def drive():
             try:

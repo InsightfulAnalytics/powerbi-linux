@@ -9,18 +9,19 @@ import sys
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'src'))
 from pbi_linux import assets
-from pbi_linux.common import Paths, read_json, wine_env
+from pbi_linux.common import Paths, wine_env
+from pbi_linux.installation import Installation
 
 
 def main():
-    installed = read_json(Paths().active)
-    runtime = Path(installed['runtime'])
+    installed = Installation.load(Paths())
+    runtime = installed.runtime
     assets.verify_runtime(runtime)
     output = ROOT / '.local/number-format' / datetime.datetime.now().strftime('%Y%m%d-%H%M%S-%f')
     output.mkdir(parents=True, mode=0o700)
     win = lambda p: 'Z:' + str(p).replace('/', chr(92))
     exe = output / 'NumberFormatProbe.exe'
-    env = wine_env(installed['prefix'])
+    env = wine_env(installed.prefix)
     result = {'passed': False, 'runtime': runtime.name,
               'scope': 'oleaut32 VarFormat scaling commas and VarDecRound, oledb32 VARIANT to currency'}
     try:

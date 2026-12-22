@@ -19,17 +19,18 @@ def main():
     root = Path(__file__).resolve().parents[1]
     sys.path.insert(0, str(root / 'src'))
     from pbi_linux.common import Paths
-    active = json.loads(Paths().active.read_text())
-    prefix, runtime = Path(active['prefix']), Path(active['runtime'])
-    bin_dir = prefix / 'drive_c/Program Files/Microsoft Power BI Desktop/bin'
+    from pbi_linux.installation import Installation
+    active = Installation.load(Paths())
+    prefix, runtime = active.prefix, active.runtime
+    bin_dir = active.bin
     desktop = bin_dir / 'Microsoft.PowerBI.Client.Windows.dll'
     before = digest(desktop)
-    if before != active['patches'][desktop.name]:
+    if before != active.patches[desktop.name]:
         raise RuntimeError('Installed Desktop differs from its recorded hash')
     preview_input = desktop
     # An installed native confirmation is intentionally rejected by the patcher
     # as already patched. Test the preserved supported original in that case.
-    remap_required = 'PowerBISaveDialog.dll' in active['patches']
+    remap_required = 'PowerBISaveDialog.dll' in active.patches
     if remap_required:
         sys.path.insert(0, str(root / 'src'))
         from pbi_linux.builds import BUILDS

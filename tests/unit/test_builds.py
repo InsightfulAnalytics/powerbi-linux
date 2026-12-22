@@ -9,6 +9,7 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'src'))
 from pbi_linux import builds, common, legacy_html, launch, options_show, patches, provision
+from pbi_linux.installation import Installation
 
 
 class VersionedRecipeTests(unittest.TestCase):
@@ -114,12 +115,14 @@ class VersionedRecipeTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             runtime = Path(directory)
             common.atomic_json(runtime / 'runtime.json', {'sources': {'powerbi': builds.get('2.159.883.0').installer()}})
-            provision.require_recipe({'powerbi_version': '2.158.1177.0', 'recipe_id': 'powerbi-2.158.1177.0'}, runtime)
-            provision.require_recipe({'powerbi_version': '2.160.1151.0', 'recipe_id': 'powerbi-2.160.1151.0'}, runtime)
+            def recorded(version, recipe=None):
+                return Installation(runtime / 'profile', runtime, {}, 'a' * 64, runtime, version, recipe)
+            provision.require_recipe(recorded('2.158.1177.0', 'powerbi-2.158.1177.0'), runtime)
+            provision.require_recipe(recorded('2.160.1151.0', 'powerbi-2.160.1151.0'), runtime)
             with self.assertRaises(common.Error):
-                provision.require_recipe({'powerbi_version': 'unregistered'}, runtime)
+                provision.require_recipe(recorded('unregistered'), runtime)
             with self.assertRaises(common.Error):
-                provision.require_recipe({'powerbi_version': '2.158.1177.0', 'recipe_id': 'foreign'}, runtime)
+                provision.require_recipe(recorded('2.158.1177.0', 'foreign'), runtime)
 
     def test_new_cli_stages_its_winrt_shim_over_an_older_runtime_copy(self):
         with tempfile.TemporaryDirectory() as directory:

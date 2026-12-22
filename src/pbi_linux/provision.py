@@ -11,8 +11,8 @@ import uuid
 import zipfile
 from . import assets, builds, fonts as font_files, patches, pe_cache, webview, resources
 from .common import Error, checksum as normalized_checksum, atomic_json, busy, check_digest, digest, read_json, run, wine_env
+from .installation import BIN, Installation, desktop_version, pe_cache_dir  # BIN re-exported for tools and tests
 
-BIN = 'drive_c/Program Files/Microsoft Power BI Desktop/bin'
 FLAGS = resources.BASE_BROWSER_FLAGS
 
 
@@ -47,12 +47,8 @@ def verified_webview(prefix, runtime=None):
 
 
 def active(paths):
-    result = read_json(paths.active)
-    for key, base in [('prefix', paths.data/'profiles'), ('runtime', paths.data/'runtimes')]:
-        file = Path(result[key])
-        if not file.is_absolute() or not file.resolve().is_relative_to(base.resolve()):
-            raise Error('Invalid managed installation path')
-    return result
+    """The validated Installation record of this user's active installation."""
+    return Installation.load(paths)
 
 
 def idle(paths):
@@ -181,16 +177,8 @@ def configure(prefix, runtime, paths, log):
     return patches.install(prefix, runtime, log)
 
 
-def desktop_version(metadata, runtime):
-    """The Desktop version of an installation: recorded, else its runtime's, else the first build."""
-    if metadata.get('powerbi_version'):
-        return metadata['powerbi_version']
-    manifest = read_json(Path(runtime) / 'runtime.json')
-    return manifest.get('sources', {}).get('powerbi', {}).get('version', builds.FALLBACK)
-
-
 def activate(paths, prefix, runtime, hashes, runtime_sha, powerbi_version=None):
-    version = powerbi_version or desktop_version({}, runtime)
+    version = powerbi_version or desktop_version(None, runtime)
     atomic_json(paths.active, {'schema':1, 'prefix':str(prefix), 'runtime':str(runtime),
                               'runtime_sha256':runtime_sha, 'patches':hashes,
                               'installed_at':time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime()),
@@ -200,11 +188,12 @@ def activate(paths, prefix, runtime, hashes, runtime_sha, powerbi_version=None):
     paths.previous.unlink(missing_ok=True)
 
 
-def require_recipe(metadata, runtime):
-    """Refuse a foreign Desktop recipe before changing a profile."""
-    recorded = desktop_version(metadata, runtime)
+def require_recipe(installation, runtime):
+    """Refuse a foreign Desktop recipe before changing a profile; None for a new installation."""
+    recorded = desktop_version(installation and installation.powerbi_version, runtime)
     builds.get(recorded)
-    if metadata.get('recipe_id', 'powerbi-' + recorded) != 'powerbi-' + recorded:
+    recipe = installation.recipe_id if installation and installation.recipe_id is not None else 'powerbi-' + recorded
+    if recipe != 'powerbi-' + recorded:
         raise Error('Unsupported installation recipe; use the matching project release')
 
 
@@ -234,7 +223,7 @@ def setup(paths, args):
         if paths.active.exists():
             raise Error('Already installed; use update or repair')
         runtime = install_runtime(paths, args.runtime, args.runtime_sha256)
-        require_recipe({}, runtime)
+        require_recipe(None, runtime)
         if webview_config(runtime)!=browser:
             raise Error('Runtime and CLI WebView2 recipes differ; use matching release inputs')
         # A stable pending prefix makes interrupted setup resumable at stage boundaries.
@@ -302,7 +291,7 @@ def setup(paths, args):
             stop_server(runtime, env, log)
             source = verified_webview(prefix,runtime)
             print('Finishing installation...', flush=True)
-            pe_cache.prepare(source, paths.cache/'pe'/generation)
+            pe_cache.prepare(source, pe_cache_dir(paths.cache, prefix))
             # Completed setup can retain verified downloads outside the prefix;
             # installer copies are unnecessary after setup has finished.
             shutil.rmtree(inputs)
@@ -322,17 +311,17 @@ def maintain(paths, args):
     with paths.lock():
         idle(paths)
         old = active(paths)
-        runtime = Path(old['runtime'])
+        runtime = old.runtime
         if args.command == 'repair' and not runtime_intact(runtime):
             raise Error('The installed runtime is damaged. Run pbi-linux update to restore it; a locally '
                         'built or newer runtime needs --runtime and --runtime-sha256 (or --published)')
         require_recipe(old, runtime)
-        runtime_sha = old['runtime_sha256']
+        runtime_sha = old.runtime_sha256
         if args.command == 'update':
             runtime = install_runtime(paths, args.runtime, args.runtime_sha256)
             require_recipe(old, runtime)
             runtime_sha = args.runtime_sha256
-        prefix = Path(old['prefix'])
+        prefix = old.prefix
         settings(paths)  # A broken settings file fails here, before anything changes.
         print('WARNING: ' + args.command + ' modifies this installation in place; '
               'no snapshot or automatic rollback is available. Back up important files yourself. '
@@ -348,10 +337,10 @@ def maintain(paths, args):
                 run([runtime/'bin/wine', 'wineboot.exe', '-u'], env=init_env, log=log)
                 hashes = configure(prefix, runtime, paths, log)
                 stop_server(runtime, env, log)
-                pe_cache.prepare(verified_webview(prefix,runtime), paths.cache/'pe'/prefix.name)
+                pe_cache.prepare(verified_webview(prefix,runtime), old.pe_cache)
             finally:
                 stop_server(runtime, env, log)
-            version = desktop_version(old, old['runtime'])
+            version = old.desktop_version()
             activate(paths, prefix, runtime, hashes, runtime_sha, version)
         except (Exception, KeyboardInterrupt) as exc:
             atomic_json(paths.maintenance, {**state, 'status':'failed'})

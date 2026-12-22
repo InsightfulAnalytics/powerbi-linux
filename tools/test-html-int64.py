@@ -11,21 +11,22 @@ import sys
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'src'))
 from pbi_linux import assets
-from pbi_linux.common import Paths, read_json, wine_env
+from pbi_linux.common import Paths, wine_env
+from pbi_linux.installation import Installation
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--runtime', type=Path, help='Optional verified candidate runtime, without activating it')
     args = parser.parse_args()
-    installed = read_json(Paths().active)
-    runtime = (args.runtime or Path(installed['runtime'])).resolve()
+    installed = Installation.load(Paths())
+    runtime = (args.runtime or installed.runtime).resolve()
     manifest = assets.verify_runtime(runtime)
     output = ROOT / '.local/html-int64' / datetime.datetime.now().strftime('%Y%m%d-%H%M%S-%f')
     output.mkdir(parents=True, mode=0o700)
     executable, report = output / 'HtmlInt64Probe.exe', output / 'values.log'
     win = lambda p: 'Z:' + str(p).replace('/', chr(92))
-    env = wine_env(installed['prefix'])
+    env = wine_env(installed.prefix)
     result = {'passed': False, 'runtime_version': manifest['version'],
               'scope': 'Own offline IE11 document: Int32/Double controls, signed Int64 positive/negative, 2^40 and maximum safe JS integer',
               'settings_modified': False, 'desktop_dialog_certified': False}

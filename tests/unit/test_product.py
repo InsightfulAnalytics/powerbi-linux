@@ -15,6 +15,7 @@ from types import SimpleNamespace
 import sys
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]/'src'))
 from pbi_linux import assets, common, launch, patches, provision, pe_cache, desktop, webview, cli
+from pbi_linux.installation import Installation
 
 
 class ProductTests(unittest.TestCase):
@@ -40,7 +41,7 @@ class ProductTests(unittest.TestCase):
     def test_incomplete_maintenance_blocks_launch_before_starting_a_service(self):
         runtime=self.runtime()
         prefix=self.paths.data/'profiles/fixture';prefix.mkdir(parents=True)
-        common.atomic_json(self.paths.active,{'prefix':str(prefix),'runtime':str(runtime),'patches':{}})
+        common.atomic_json(self.paths.active,{'prefix':str(prefix),'runtime':str(runtime),'patches':{},'runtime_sha256':'a'*64})
         common.atomic_json(self.paths.state/'maintenance.json',{'status':'running'})
         with patch.object(launch,'busy',return_value=False), patch.object(launch,'run') as run:
             with self.assertRaisesRegex(common.Error,'maintenance'):
@@ -97,7 +98,7 @@ class ProductTests(unittest.TestCase):
         import threading
         runtime=self.runtime()
         prefix=self.paths.data/'profiles/fixture';prefix.mkdir(parents=True)
-        common.atomic_json(self.paths.active,{'prefix':str(prefix),'runtime':str(runtime),'patches':{}})
+        common.atomic_json(self.paths.active,{'prefix':str(prefix),'runtime':str(runtime),'patches':{},'runtime_sha256':'a'*64})
         self.paths.socket.touch()
         entered, release, order = threading.Event(), threading.Event(), []
         def request(paths, filename, diagnostics):
@@ -490,7 +491,7 @@ class ProductTests(unittest.TestCase):
         runtime=self.runtime()
         prefix=self.paths.data/'profiles/test'
         prefix.mkdir(parents=True)
-        install={'prefix':str(prefix),'runtime':str(runtime),'patches':{}}
+        install=Installation(prefix,runtime,{},'a'*64,self.paths.cache)
         with patch.dict(os.environ, {'PBI_UI_DIAGNOSTICS':'1','PBI_WAYLAND_CAPTURE_DIR':'/tmp/secret',
                  'WINELOADER':'/old/wine','WINESERVER':'/old/wineserver','WINEARCH':'win32',
                  'WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS':'--remote-debugging-port=9229'}), \
@@ -515,7 +516,7 @@ class ProductTests(unittest.TestCase):
         config=prefix/provision.BIN/patches.DESKTOP_CONFIG
         config.parent.mkdir(parents=True)
         config.write_bytes(b'<configuration />')
-        install={'prefix':str(prefix),'runtime':str(runtime),'patches':{patches.DESKTOP_CONFIG:common.digest(config)}}
+        install=Installation(prefix,runtime,{patches.DESKTOP_CONFIG:common.digest(config)},'a'*64,self.paths.cache)
         with patch.dict(os.environ,{'APPDOMAIN_MANAGER_ASM':'Other','APPDOMAIN_MANAGER_TYPE':'Other'}), \
              patch.object(launch,'verified_webview',return_value=prefix/'edge.dll'), patch.object(pe_cache,'refresh',return_value=False):
             env=launch.environment(self.paths,install)
@@ -565,7 +566,7 @@ class ProductTests(unittest.TestCase):
         runtime=self.runtime()
         prefix=self.paths.data/'profiles/test'
         prefix.mkdir(parents=True)
-        common.atomic_json(self.paths.active,{'prefix':str(prefix),'runtime':str(runtime),'patches':{}})
+        common.atomic_json(self.paths.active,{'prefix':str(prefix),'runtime':str(runtime),'patches':{},'runtime_sha256':'a'*64})
         display=self.root/'wayland-test'
         with socket.socket(socket.AF_UNIX) as sock:
             sock.bind(str(display))

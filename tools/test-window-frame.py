@@ -10,7 +10,8 @@ import sys
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'src'))
-from pbi_linux.common import Paths, read_json, wine_env, digest
+from pbi_linux.common import Paths, wine_env, digest
+from pbi_linux.installation import Installation
 from pbi_linux import assets
 
 
@@ -22,20 +23,20 @@ def main():
     args = parser.parse_args()
     if args.baseline and not args.assembly_dir:
         parser.error('--baseline requires an explicit --assembly-dir')
-    installed = read_json(Paths().active)
-    runtime = Path(installed['runtime'])
+    installed = Installation.load(Paths())
+    runtime = installed.runtime
     assets.verify_runtime(runtime)
-    app = Path(installed['prefix']) / 'drive_c/Program Files/Microsoft Power BI Desktop/bin'
+    app = installed.bin
     target = args.assembly_dir.resolve() if args.assembly_dir else app
     output = ROOT / '.local/window-frame-tests' / datetime.datetime.now().strftime('%Y%m%d-%H%M%S-%f')
     output.mkdir(parents=True, mode=0o700)
     win = lambda path: 'Z:' + str(path).replace('/', chr(92))
     executable = output / 'window-frame-probe.exe'
     mode = 'baseline' if args.baseline else 'candidate'
-    env = wine_env(installed['prefix'])
+    env = wine_env(installed.prefix)
     result = {'passed': False, 'mode': mode, 'report_opened': False,
               'scope': 'Disposable forms using the actual custom-caption base, not a full UI/release gate',
-              'runtime_sha256': installed['runtime_sha256'],
+              'runtime_sha256': installed.runtime_sha256,
               'assembly_sha256': digest(target / 'Microsoft.PowerBI.Client.Windows.dll')}
     helper = target / 'PowerBIWindowFrame.dll'
     if helper.is_file():

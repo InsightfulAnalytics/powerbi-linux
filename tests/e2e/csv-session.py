@@ -42,7 +42,7 @@ if a.save_report:
   parser.error('save-report must be a new PBIX path')
  a.save_report.parent.mkdir(parents=True,exist_ok=True)
 paths=Paths();installation=active(paths)
-prefix,runtime=Path(installation['prefix']),Path(installation['runtime'])
+prefix,runtime=installation.prefix,installation.runtime
 csv_path='Z:'+str(a.csv.resolve()).replace('/','\\')
 table=a.csv.stem
 out=a.output.resolve();out.mkdir(parents=True,exist_ok=False)
@@ -483,7 +483,7 @@ finally:
         journal = d.run(['journalctl', '--user', '--no-pager','-u',UNIT,'--since','@'+str(int(started_wall)),'-n','200'], 5)
         (out / 'journal.log').write_text(journal.stdout)
     (out / 'result.json').write_text(json.dumps({
-        'failure': failure, 'runtime_sha256':installation['runtime_sha256'], 'entry':a.entry, 'csv_path': csv_path, 'table': table, 'loaded': loaded,
+        'failure': failure, 'runtime_sha256':installation.runtime_sha256, 'entry':a.entry, 'csv_path': csv_path, 'table': table, 'loaded': loaded,
         'table_in_model': bool(locals().get('table_seen')), 'opened_dialog': opened_at is not None,
         'visual_values_verified':visual_values_verified,'visual_certified':False,
         'saved':saved,'saved_report':str(a.save_report) if saved else None,

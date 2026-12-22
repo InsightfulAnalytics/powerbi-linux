@@ -27,11 +27,11 @@ def main():
             provision.idle(paths)
             installed = provision.active(paths)
             output.mkdir(parents=True, mode=0o700, exist_ok=False)
-            env, wine = wine_env(installed['prefix']), str(Path(installed['runtime']) / 'bin/wine')
+            env, wine = wine_env(installed.prefix), str(installed.runtime / 'bin/wine')
             win = lambda p: 'Z:' + str(p.resolve()).replace('/', '\\')
             exe = output / 'OdbcDriverProbe.exe'
             result = {'passed': False, 'network_attempted': False, 'driver': args.driver,
-                      'runtime_sha256': installed['runtime_sha256'],
+                      'runtime_sha256': installed.runtime_sha256,
                       'dsn_checked': args.dsn is not None, 'report_modified': False}
             try:
                 commands = [

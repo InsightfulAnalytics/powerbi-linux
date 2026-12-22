@@ -12,12 +12,13 @@ import zipfile
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'src'))
 from pbi_linux.common import Paths, wine_env
+from pbi_linux.installation import Installation
 
 
 def main():
-    active = json.loads(Paths().active.read_text())
-    prefix, runtime = Path(active['prefix']), Path(active['runtime'])
-    app = prefix / 'drive_c/Program Files/Microsoft Power BI Desktop/bin'
+    active = Installation.load(Paths())
+    prefix, runtime = active.prefix, active.runtime
+    app = active.bin
     out = ROOT / '.local/signin-settings' / datetime.datetime.now().strftime('%Y%m%d-%H%M%S-%f')
     out.mkdir(parents=True, mode=0o700)
     fixture = out / 'settings'
