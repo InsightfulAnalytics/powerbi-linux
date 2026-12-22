@@ -1,4 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
+from dataclasses import replace
 import hashlib
 from pathlib import Path
 import sys
@@ -17,14 +18,33 @@ class SignInTests(unittest.TestCase):
             signin.patch_windows(b'unsupported assembly')
 
     def test_matching_file_hash_does_not_allow_unknown_script_contents(self):
-        source = b'x' * signin._NAME_OFFSET + signin._NAME + b'unknown script'
+        source = (b'x' * signin.RESOURCE.marker_offset + signin.RESOURCE.marker + b'unknown script').ljust(
+            signin.RESOURCE.size, b' ')
         with self.assertRaisesRegex(common.Error, 'Unsupported email dialog contents'):
             signin.patch_windows(source, hashlib.sha256(source).hexdigest())
 
     def test_duplicate_resource_name_is_rejected(self):
-        source = signin._NAME * 2
+        source = signin.RESOURCE.marker * 2
         with self.assertRaisesRegex(common.Error, 'Unsupported email dialog resource'):
             signin.patch_windows(source, hashlib.sha256(source).hexdigest())
+
+    def test_hook_lands_before_the_anchor_and_keeps_sizes(self):
+        resource = (b'/' * signin.RESOURCE.marker_offset + signin.RESOURCE.marker + b'(function () {\r\n' +
+                    signin._COMMENTS[0] + signin._ANCHOR + b'})();\r\n' + signin._COMMENTS[1]).ljust(
+            signin.RESOURCE.size, b' ')
+        expected = resource.replace(signin._ANCHOR, signin._HOOK + signin._ANCHOR)
+        for comment in signin._COMMENTS:
+            expected = expected.replace(comment, b'')
+        expected = expected.ljust(signin.RESOURCE.size, b' ')
+        source = b'PE before' + resource + b'PE after'
+        pinned = replace(signin.RESOURCE, original=hashlib.sha256(resource).hexdigest(),
+                         patched=hashlib.sha256(expected).hexdigest())
+        with patch.object(signin, 'RESOURCE', pinned):
+            result = signin.patch_windows(source, hashlib.sha256(source).hexdigest())
+            self.assertEqual(result, b'PE before' + expected + b'PE after')
+            self.assertTrue(signin.patched(result))
+            self.assertFalse(signin.patched(source))
+            self.assertEqual(signin.patch_windows(result, hashlib.sha256(result).hexdigest()), result)
 
     def test_invalid_email_recipe_leaves_all_application_files_untouched(self):
         with tempfile.TemporaryDirectory() as directory:

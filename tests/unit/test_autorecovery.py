@@ -1,4 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
+from dataclasses import replace
 import hashlib
 from pathlib import Path
 import sys
@@ -10,35 +11,44 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'src'))
 from pbi_linux import autorecovery, common, patches
 from pbi_linux.wine import Recording
 
+RESOURCE = autorecovery.RESOURCE
+
 
 def synthetic_resource():
     """A stand-in with the real layout: header, name marker, indented body, anchor, source map."""
-    head = b'/' * autorecovery._NAME_OFFSET
-    body = (autorecovery._NAME + b'(function () {\r\n    var a = 1;\r\n        var b = 2;\r\n' +
+    head = b'/' * RESOURCE.marker_offset
+    body = (RESOURCE.marker + b'(function () {\r\n    var a = 1;\r\n        var b = 2;\r\n' +
             autorecovery._ANCHOR + b'})();\r\n' + autorecovery._SOURCE_MAP)
-    return (head + body).ljust(autorecovery._SIZE, b' ')
+    return (head + body).ljust(RESOURCE.size, b' ')
 
 
 def expected_output(resource):
-    start = autorecovery._NAME_OFFSET
-    body = (autorecovery._NAME + b'(function () {\r\nvar a = 1;\r\nvar b = 2;\r\n' + autorecovery._HOOK +
+    start = RESOURCE.marker_offset
+    body = (RESOURCE.marker + b'(function () {\r\nvar a = 1;\r\nvar b = 2;\r\n' + autorecovery._HOOK +
             autorecovery._ANCHOR.lstrip(b' ') + b'})();\r\n')
-    return (resource[:start] + body).ljust(autorecovery._SIZE, b' ')
+    return (resource[:start] + body).ljust(RESOURCE.size, b' ')
 
 
 class AutoRecoveryTests(unittest.TestCase):
     def test_missing_or_duplicate_marker_is_rejected(self):
-        for source in (b'no dialog here', autorecovery._NAME * 2):
+        for source in (b'no dialog here', RESOURCE.marker * 2):
             with self.subTest(source=source[:20]):
                 with self.assertRaisesRegex(common.Error, 'Unsupported Auto recovery dialog resource'):
                     autorecovery.patch_windows(source)
 
     def test_marker_without_room_for_its_header_is_rejected(self):
         with self.assertRaisesRegex(common.Error, 'Invalid Auto recovery dialog resource offset'):
-            autorecovery.patch_windows(autorecovery._NAME + b'x' * autorecovery._SIZE)
+            autorecovery.patch_windows(RESOURCE.marker + b'x' * RESOURCE.size)
+
+    def test_a_resource_running_past_the_end_of_the_file_is_rejected(self):
+        source = b'x' * RESOURCE.marker_offset + RESOURCE.marker + b'short'
+        with self.assertRaisesRegex(common.Error, 'Invalid Auto recovery dialog resource offset'):
+            autorecovery.patch_windows(source)
+        with self.assertRaisesRegex(common.Error, 'Invalid Auto recovery dialog resource offset'):
+            autorecovery.patched(source)
 
     def test_unknown_script_contents_are_rejected(self):
-        source = b'x' * autorecovery._NAME_OFFSET + autorecovery._NAME + b'unknown script' * 200
+        source = b'x' * RESOURCE.marker_offset + RESOURCE.marker + b'unknown script' * 200
         with self.assertRaisesRegex(common.Error, 'Unsupported Auto recovery dialog contents'):
             autorecovery.patch_windows(source)
 
@@ -46,17 +56,18 @@ class AutoRecoveryTests(unittest.TestCase):
         resource = synthetic_resource()
         expected = expected_output(resource)
         source = b'PE before' + resource + b'PE after'
-        with patch.object(autorecovery, 'RESOURCE_ORIGINAL_SHA256', hashlib.sha256(resource).hexdigest()), \
-                patch.object(autorecovery, 'RESOURCE_PATCHED_SHA256', hashlib.sha256(expected).hexdigest()):
+        with patch.object(autorecovery, 'RESOURCE', replace(RESOURCE, original=hashlib.sha256(resource).hexdigest(),
+                                                            patched=hashlib.sha256(expected).hexdigest())):
             result = autorecovery.patch_windows(source)
             self.assertEqual(result, b'PE before' + expected + b'PE after')
             # The marker keeps its offset, so doctor and a second repair find the patched resource.
-            self.assertEqual(autorecovery.resource_hash(result), autorecovery.RESOURCE_PATCHED_SHA256)
+            self.assertTrue(autorecovery.patched(result))
+            self.assertFalse(autorecovery.patched(source))
             self.assertEqual(autorecovery.patch_windows(result), result)
 
     def test_unexpected_output_is_rejected(self):
         resource = synthetic_resource()
-        with patch.object(autorecovery, 'RESOURCE_ORIGINAL_SHA256', hashlib.sha256(resource).hexdigest()):
+        with patch.object(autorecovery, 'RESOURCE', replace(RESOURCE, original=hashlib.sha256(resource).hexdigest())):
             with self.assertRaisesRegex(common.Error, 'Unexpected Auto recovery dialog patch output'):
                 autorecovery.patch_windows(resource)
 
