@@ -10,7 +10,7 @@ import time
 import uuid
 import zipfile
 from . import assets, builds, fonts as font_files, patches, pe_cache, webview, resources
-from .common import Error, atomic_json, busy, check_digest, digest, read_json, run, wine_env
+from .common import Error, checksum as normalized_checksum, atomic_json, busy, check_digest, digest, read_json, run, wine_env
 
 BIN = 'drive_c/Program Files/Microsoft Power BI Desktop/bin'
 FLAGS = resources.BASE_BROWSER_FLAGS
@@ -71,27 +71,36 @@ def idle(paths):
 def install_runtime(paths, archive, checksum):
     archive = Path(archive).resolve()
     check_digest(archive, checksum)
-    checksum = checksum.strip().lower()
-    destination = paths.data / 'runtimes' / checksum
+    name = normalized_checksum(checksum)
+    destination = paths.data / 'runtimes' / name
     if destination.exists():
-        try:
-            assets.verify_runtime(destination)
+        if runtime_intact(destination):
             return destination
-        except (Error, OSError):
-            # A damaged copy (a full disk, a failing drive, a stray edit) would
-            # fail every later update with this archive; the verified archive
-            # replaces it. Callers hold the maintenance lock with no session.
-            damaged = destination.with_name('.' + checksum + '-damaged-' + uuid.uuid4().hex)
-            os.replace(destination, damaged)
-            shutil.rmtree(damaged)
-    pending = destination.with_name('.' + checksum + '-' + uuid.uuid4().hex)
+        # A damaged copy (a full disk, a failing drive, a stray edit) would fail
+        # every later update with this archive; the verified archive replaces it.
+        # Callers hold the maintenance lock with no session running.
+    pending = destination.with_name('.' + name + '-' + uuid.uuid4().hex)
+    damaged = destination.with_name('.' + name + '-damaged-' + uuid.uuid4().hex)
     try:
         assets.extract_runtime(archive, pending)
+        # The damaged copy stays until its replacement is complete.
+        if destination.exists():
+            os.replace(destination, damaged)
         os.replace(pending, destination)
     finally:
-        if pending.exists():
-            shutil.rmtree(pending)
+        for leftover in (pending, damaged):
+            if leftover.exists():
+                shutil.rmtree(leftover, ignore_errors=True)
     return destination
+
+
+def runtime_intact(runtime):
+    """True when every runtime file matches its manifest; a damaged manifest is damage too."""
+    try:
+        assets.verify_runtime(runtime)
+        return True
+    except (Error, OSError, KeyError, TypeError, AttributeError, ValueError):
+        return False
 
 
 def registry(wine, env, key, name, kind, value, log):
@@ -314,14 +323,11 @@ def maintain(paths, args):
         idle(paths)
         old = active(paths)
         runtime = Path(old['runtime'])
+        if args.command == 'repair' and not runtime_intact(runtime):
+            raise Error('The installed runtime is damaged. Run pbi-linux update to restore it; a locally '
+                        'built or newer runtime needs --runtime and --runtime-sha256 (or --published)')
         require_recipe(old, runtime)
         runtime_sha = old['runtime_sha256']
-        if args.command == 'repair':
-            try:
-                assets.verify_runtime(runtime)
-            except (Error, OSError) as exc:
-                raise Error('The installed runtime is damaged (' + str(exc) + '). Run pbi-linux update to '
-                            'restore it; a locally built runtime needs --runtime and --runtime-sha256') from exc
         if args.command == 'update':
             runtime = install_runtime(paths, args.runtime, args.runtime_sha256)
             require_recipe(old, runtime)

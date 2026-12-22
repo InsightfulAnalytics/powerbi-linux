@@ -42,8 +42,9 @@ class VersionedRecipeTests(unittest.TestCase):
         for version, build in builds.BUILDS.items():
             with self.subTest(version=version):
                 self.assertRegex(patches.ui_patched_hash(version), '^[a-f0-9]{64}$')
-                if build.dialogs:
+                if build.dialogs_verified:
                     self.assertIn(version, options_show.UI_PATCHED_SHA256)
+                    self.assertIn(version, patches.dialog_serializers.UI_PATCHED_SHA256)
                 if build.token_site:
                     self.assertIs(builds.by_server(build.originals['msmdsrv.exe']).token_site, build.token_site)
         self.assertIsNone(builds.by_server(builds.get(builds.FALLBACK).originals['msmdsrv.exe']))

@@ -25,7 +25,7 @@ def main():
     build = builds.get(args.version)
     originals = build.originals
     # The dialog patches are verified on the builds marked so in the catalog only, as in setup.
-    verified = build.dialogs
+    verified = build.dialogs_verified
     windows = autorecovery.patch_windows if verified else (lambda data: data)
     dialogs = ((lambda data: options_show.patch_ui(dialog_serializers.patch_ui(data)))
                if verified else (lambda data: data))

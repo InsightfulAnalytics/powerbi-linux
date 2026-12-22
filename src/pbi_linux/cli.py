@@ -108,10 +108,13 @@ def doctor(paths):
                         ' was changed without a verified original; close Desktop and run repair')
             except (Error, OSError, ValueError) as exc:
                 # Keep the names a successful run reports, so JSON readers find them.
-                for name in ('cache-restore', 'window-frame', 'desktop-instances'):
+                names = ['cache-restore', 'window-frame']
+                if build.config_sha256 or patches.DESKTOP_CONFIG in installed['patches']:
+                    names.append('desktop-instances')
+                for name in names:
                     if not any(check['name'] == name for check in checks):
                         add(name, False, str(exc))
-            if build.dialogs:
+            if build.dialogs_verified:
                 ui = Path(installed['prefix']) / provision.BIN / 'Microsoft.Mashup.Client.UI.dll'
                 try:
                     serializers = dialog_serializers.patched(ui.read_bytes())
@@ -279,7 +282,16 @@ def main(argv=None):
                     for directory in (paths.data, paths.cache, paths.config, paths.state):
                         if directory.is_symlink():
                             raise Error('Refusing to purge a symlinked managed directory')
-                        if directory.exists():
+                        if directory == paths.state and paths.session.is_relative_to(directory):
+                            # Without XDG_RUNTIME_DIR the held locks live here; keep them.
+                            for item in directory.iterdir() if directory.exists() else ():
+                                if paths.session.is_relative_to(item):
+                                    continue
+                                if item.is_dir() and not item.is_symlink():
+                                    shutil.rmtree(item)
+                                else:
+                                    item.unlink()
+                        elif directory.exists():
                             shutil.rmtree(directory)
             print('Desktop integration removed.' + (' Managed data deleted.' if args.purge else ' Managed data preserved.'))
         elif args.command == '_session':

@@ -28,11 +28,9 @@ class NativeDialogProvisionTests(unittest.TestCase):
         self.runtime = self.root / 'runtime'
         (self.runtime / 'helpers').mkdir(parents=True)
         self.helpers = self.prefix / 'drive_c/powerbi-linux-setup'
-        self.recipe = patches.builds.override('2.158.1177.0', originals={
+        self.enterContext(patches.builds.override('2.158.1177.0', originals={
             name: common.digest(self.bin / name) for name in self.originals
-        })
-        self.recipe.start()
-        self.addCleanup(self.recipe.stop)
+        }))
 
     def run_until(self, failure):
         def run(command, **kwargs):

@@ -8,9 +8,10 @@ were verified on its assemblies. Supporting a new Desktop build means adding
 one record here (plus the resource tables of the patch modules that changed).
 Runtime and application versions are independent.
 """
-from dataclasses import dataclass, field
+import contextlib
+from dataclasses import dataclass, replace
 from types import MappingProxyType
-from typing import Mapping, Optional, Tuple
+from typing import Mapping, NamedTuple, Optional
 
 from .common import Error
 from . import legacy_html
@@ -21,6 +22,14 @@ SERVER = 'msmdsrv.exe'
 UI = 'Microsoft.Mashup.Client.UI.dll'
 # The application files every build's patches start from, in patch order.
 FILES = (SHARED, WINDOWS, SERVER, UI)
+
+
+class TokenSite(NamedTuple):
+    """Where msmdsrv.exe calls ImpersonateAnonymousToken, and the expected patched file."""
+    call_offset: int
+    call_bytes: str  # hex
+    name_offset: int
+    patched_sha256: str
 
 
 @dataclass(frozen=True)
@@ -36,11 +45,10 @@ class Build:
     config_sha256: Optional[str] = None
     # The shared dialog serializers, the Options show call and the Auto
     # recovery dialog were verified against this build's assemblies.
-    dialogs: bool = False
-    # msmdsrv.exe anonymous-token call site: (call offset, expected call bytes
-    # in hex, import name offset, patched file SHA-256). None keeps the
-    # original 2.158 offsets in patches.self_token.
-    token_site: Optional[Tuple[int, str, int, str]] = None
+    dialogs_verified: bool = False
+    # msmdsrv.exe anonymous-token call site. None keeps the original 2.158
+    # offsets in patches.self_token.
+    token_site: Optional[TokenSite] = None
     # 2.158 predates per-build email dialog guards; signin checks the whole file.
     signin_file_guard: bool = False
 
@@ -57,11 +65,11 @@ class Build:
         return entry
 
 
-_TOKEN_2159 = (1161876, 'ff156e5f2b02488bc8ff154d6b2b02', 48001650,
+_TOKEN_2159 = TokenSite(1161876, 'ff156e5f2b02488bc8ff154d6b2b02', 48001650,
                '1ef50a9a52da6693ebeaa439da01ca7b2142247b340e90c4eaea579243621d35')
-_TOKEN_2160 = (1694964, 'ff154e1d2002488bc8ff15fd292002', 47786518,
+_TOKEN_2160 = TokenSite(1694964, 'ff154e1d2002488bc8ff15fd292002', 47786518,
                'afb47caa540181e90d44ec0570b5e8b19a83fa2f17e5d6bd768d00227269d1e5')
-_TOKEN_2161 = (1949572, 'ff15b6fa1c02488bc8ff1555081d02', 47821468,
+_TOKEN_2161 = TokenSite(1949572, 'ff15b6fa1c02488bc8ff1555081d02', 47821468,
                'ac2d1fdc03c4e433e23942bb8de3f6ca263a77555f746a83b148a6af520a9404')
 _SERVER_2159 = '90dd9882dd0ef22c1a49261099021798d1edf4817afff6b336322e7651659495'
 _SERVER_2160 = '81b10be9ef3245c9f39647b75c92315007bf59726dbab74f7d49f309392a97bf'
@@ -91,13 +99,13 @@ _RECORDS = (
         SERVER: _SERVER_2159,
         UI: legacy_html.UI_2159_1231_ORIGINAL_SHA256,
     }, config_sha256='1e6ddfd4196e6b8b6accef7fb2d0c21a7bf53daf1199d17059c3856291c60109',
-        dialogs=True, token_site=_TOKEN_2159),
+        dialogs_verified=True, token_site=_TOKEN_2159),
     Build('2.160.1151.0', '89ace9881d43a350e205c93da9681a8211a521b2ccd63211e1baf6020efdcb85', {
         SHARED: '4a3637c56291d3b1057ad6c792fd7ef8a0f6e11e9664b1bcf864f38722b027c2',
         WINDOWS: 'd6608ce05d09d0601fd36c99d6a91c606025b369839930b5f55c0a9deffc2f50',
         SERVER: _SERVER_2160,
         UI: legacy_html.UI_2160_ORIGINAL_SHA256,
-    }, config_sha256=_CONFIG_2160, dialogs=True, token_site=_TOKEN_2160),
+    }, config_sha256=_CONFIG_2160, dialogs_verified=True, token_site=_TOKEN_2160),
     Build('2.160.1233.0', '4d1086913bf1ba515d0208b4694f643e86bb2dbbe2765ecf4b5a189fc4ad1871', {
         SHARED: 'c4400a29241e9b25003f3a1ae8dc6e21e2be32d2c9cb89dddb4276e96b8f6a9d',
         WINDOWS: '20356063c4f951b9b48fadfeb0f7d385e2ec18bc068fe03e8a4a0117ac685524',
@@ -105,7 +113,7 @@ _RECORDS = (
         UI: legacy_html.UI_2160_1233_ORIGINAL_SHA256,
     }, url='https://download.microsoft.com/download/8/8/0/880BCA75-79DD-466A-927D-1ABF1F5454B0/'
            'PBIDesktopSetup-2026-11_x64.exe',
-        config_sha256=_CONFIG_2160, dialogs=True, token_site=_TOKEN_2160),
+        config_sha256=_CONFIG_2160, dialogs_verified=True, token_site=_TOKEN_2160),
     # December 2026. Accepted as an exact local installer; the default download
     # stays 2.160.1233.0 until a release pins this build. All four files changed.
     Build('2.161.732.0', 'bead7c4e7a3228b919be43c30100dd9d6c58c20ad3518a268d4cfacb4cc2a09c', {
@@ -114,7 +122,7 @@ _RECORDS = (
         SERVER: '9b5a2cd85948a6d98e9264e446bd078fe591e2f298961bfa314f64125ef79f2c',
         UI: legacy_html.UI_2161_ORIGINAL_SHA256,
     }, config_sha256='4bc806988b7aa2780e1e4e20043ee7d089f950105888e1585265882b5b257158',
-        dialogs=True, token_site=_TOKEN_2161),
+        dialogs_verified=True, token_site=_TOKEN_2161),
 )
 BUILDS = {build.version: build for build in _RECORDS}
 # The build an installation without a recorded version (the first releases) has.
@@ -158,8 +166,12 @@ def by_server(sha256):
     return None
 
 
+@contextlib.contextmanager
 def override(version, **changes):
-    """Substitute fields of one record while the returned context is active (tests, offline probes)."""
-    from dataclasses import replace
-    from unittest.mock import patch
-    return patch.dict(BUILDS, {version: replace(BUILDS[version], **changes)})
+    """Substitute fields of one record while the context is active; for synthetic tests."""
+    original = BUILDS[version]
+    BUILDS[version] = replace(original, **changes)
+    try:
+        yield BUILDS[version]
+    finally:
+        BUILDS[version] = original

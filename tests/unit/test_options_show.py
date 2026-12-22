@@ -112,7 +112,7 @@ class OptionsShowTests(unittest.TestCase):
         self.assertEqual(order, [('serializers', b'html'), ('options', b'serialized')])
 
     def test_setup_writes_the_assembly_with_the_options_fix(self):
-        for version in [v for v, b in patches.builds.BUILDS.items() if b.dialogs]:
+        for version in [v for v, b in patches.builds.BUILDS.items() if b.dialogs_verified]:
             self.assertEqual(patches.ui_patched_hash(version), options_show.UI_PATCHED_SHA256[version])
 
 

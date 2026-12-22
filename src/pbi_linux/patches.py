@@ -10,7 +10,7 @@ from . import autorecovery, builds, dialog_serializers, legacy_html, options_sho
 
 def ui_patched_hash(version):
     """The complete Microsoft.Mashup.Client.UI.dll that setup and repair write."""
-    if builds.get(version).dialogs:
+    if builds.get(version).dialogs_verified:
         return options_show.UI_PATCHED_SHA256[version]
     return legacy_html.patched_hash(version)
 
@@ -170,14 +170,14 @@ def install(prefix, runtime, log):
         check_digest(backup if backup.exists() else bin_dir / name, expected)
     # Resolve the guarded resource recipe before replacing any application file.
     # A stale recipe must fail alongside input validation, not after other patches.
-    ui_name = 'Microsoft.Mashup.Client.UI.dll'
+    ui_name = builds.UI
     ui_source = backups / ui_name
     if not ui_source.exists():
         ui_source = bin_dir / ui_name
     patched_ui = legacy_html.patch_ui(ui_source.read_bytes())
-    if build.dialogs:
+    if build.dialogs_verified:
         patched_ui = options_show.patch_ui(dialog_serializers.patch_ui(patched_ui))
-    windows_name = 'Microsoft.PowerBI.Client.Windows.dll'
+    windows_name = builds.WINDOWS
     windows_source = backups / windows_name
     if not windows_source.exists():
         windows_source = bin_dir / windows_name
@@ -185,7 +185,7 @@ def install(prefix, runtime, log):
     patched_windows = (signin.patch_windows(windows_source.read_bytes())
                        if build.signin_file_guard else
                        signin.patch_windows(windows_source.read_bytes(), originals[windows_name]))
-    if build.dialogs:
+    if build.dialogs_verified:
         # The other builds' assemblies were not available to check the
         # resource against, so they stay as they were.
         patched_windows = autorecovery.patch_windows(patched_windows)

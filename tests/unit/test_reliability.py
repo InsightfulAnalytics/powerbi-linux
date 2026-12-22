@@ -60,6 +60,35 @@ class ReliabilityTests(unittest.TestCase):
         assets.verify_runtime(runtime)
         self.assertEqual([p.name for p in runtime.parent.iterdir()], [checksum])
 
+    def test_a_failed_replacement_keeps_the_damaged_runtime_and_a_damaged_manifest_counts(self):
+        archive, checksum = self.archive()
+        runtime = provision.install_runtime(self.paths, archive, checksum)
+        (runtime / 'runtime.json').write_text('{"schema": 1, "arch": "x86_64"}')
+        self.assertFalse(provision.runtime_intact(runtime))
+        with patch.object(assets, 'extract_runtime', side_effect=common.Error('disk full')):
+            with self.assertRaisesRegex(common.Error, 'disk full'):
+                provision.install_runtime(self.paths, archive, checksum)
+        self.assertEqual([p.name for p in runtime.parent.iterdir()], [checksum])
+        provision.install_runtime(self.paths, archive, checksum)
+        self.assertTrue(provision.runtime_intact(runtime))
+
+    def test_doctor_keeps_its_check_names_when_the_desktop_assembly_cannot_be_read(self):
+        archive, checksum = self.archive()
+        runtime = provision.install_runtime(self.paths, archive, checksum)
+        prefix = self.paths.data / 'profiles/fixture'
+        prefix.mkdir(parents=True)
+        common.atomic_json(self.paths.active, {'schema': 1, 'prefix': str(prefix), 'runtime': str(runtime),
+                                               'patches': {}, 'runtime_sha256': checksum,
+                                               'powerbi_version': '2.160.1233.0'})
+        # No Desktop files exist in the fixture prefix, so reading the assembly raises.
+        with patch.object(cli.subprocess, 'run', return_value=SimpleNamespace(returncode=0)), \
+             patch.object(provision, 'verified_webview', side_effect=common.Error('no WebView2')), \
+             patch.object(cli.legacy_html, 'missing_registrations', return_value=[]):
+            names = [c['name'] for c in cli.doctor(self.paths)['checks']]
+        for name in ('cache-restore', 'window-frame', 'desktop-instances'):
+            self.assertIn(name, names)
+        self.assertNotIn('desktop-patches', names)
+
     def test_repair_refuses_a_damaged_runtime_before_changing_anything(self):
         archive, checksum = self.archive()
         runtime = provision.install_runtime(self.paths, archive, checksum)
@@ -120,6 +149,17 @@ class ReliabilityTests(unittest.TestCase):
             self.assertEqual(cli.main(['uninstall', '--purge']), 0)
         for directory in (self.paths.data, self.paths.cache, self.paths.config, self.paths.state):
             self.assertFalse(directory.exists(), directory)
+
+    def test_purge_keeps_held_locks_that_live_in_the_state_directory(self):
+        with patch.dict(os.environ, {'XDG_RUNTIME_DIR': ''}):
+            paths = common.Paths()
+        paths.create()
+        (paths.state / 'session.log').write_text('log')
+        with patch.object(cli, 'Paths', return_value=paths), patch.object(provision, 'idle'), \
+             patch.object(desktop, 'remove'), patch('sys.stdout', new_callable=io.StringIO):
+            self.assertEqual(cli.main(['uninstall', '--purge']), 0)
+        self.assertFalse((paths.state / 'session.log').exists())
+        self.assertTrue(paths.session.is_dir())
 
 
 if __name__ == '__main__':
