@@ -8,6 +8,7 @@ import tempfile
 import threading
 
 from .common import Error, run
+from .wine import COMPILER
 
 POLL_SECONDS = 2
 # Desktops whose light/dark preference is org.gnome.desktop.interface color-scheme.
@@ -15,7 +16,6 @@ POLL_SECONDS = 2
 # sets this key and the desktop portal reports it to applications. Elsewhere the
 # key can be a stale leftover, so other desktops are skipped.
 DESKTOPS = frozenset(('GNOME', 'HYPRLAND'))
-COMPILER = r'C:\windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe'
 
 
 def preference():
@@ -34,9 +34,10 @@ def preference():
 
 class ThemeSync:
     """One bounded worker per broker; failure must never prevent opening reports."""
-    def __init__(self, paths, runtime, env):
+    def __init__(self, paths, wine, env):
         self.paths = paths
-        self.wine = Path(runtime) / 'bin/wine'
+        # Only the executable comes from the wine.Prefix: the session passes its own env.
+        self.wine = wine.wine
         self.env = {key: value for key, value in env.items()
                     if not key.startswith('APPDOMAIN_MANAGER_')}
         self.stop = threading.Event()

@@ -7,6 +7,7 @@ import struct
 import tempfile
 import zlib
 from .common import Error, atomic_json, read_json
+from .wine import BIN
 
 
 def application_png(data):
@@ -107,7 +108,7 @@ def application_png(data):
 
 def install_original(paths, prefix):
     """Install user artwork from the verified local app, independently of its profile path."""
-    source = Path(prefix)/'drive_c/Program Files/Microsoft Power BI Desktop/bin/PBIDesktop.exe'
+    source = Path(prefix)/BIN/'PBIDesktop.exe'
     target = paths.data.parent/'icons/hicolor/512x512/apps/powerbi-linux.png'
     manifest = paths.cache/'desktop-icon.json'
     if not source.is_file() or source.stat().st_size > 16*1024**2 or target.is_symlink():

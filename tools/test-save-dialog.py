@@ -20,6 +20,7 @@ def main():
     sys.path.insert(0, str(root / 'src'))
     from pbi_linux.common import Paths
     from pbi_linux.installation import Installation
+    from pbi_linux.wine import COMPILER, windows_path
     active = Installation.load(Paths())
     prefix, runtime = active.prefix, active.runtime
     bin_dir = active.bin
@@ -52,11 +53,10 @@ def main():
         ):
             env.pop(name, None)
     wine = runtime / 'bin/wine'
-    compiler = r'C:\windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe'
+    compiler = COMPILER
     key = out / 'test.snk'
 
-    def win(path):
-        return 'Z:' + str(path).replace('/', chr(92))
+    win = windows_path
 
     def run(name, args, *, failure=False, timeout=45):
         completed = subprocess.run([str(wine), *map(str, args)], env=env,

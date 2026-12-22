@@ -15,8 +15,9 @@ import sys
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'src'))
 from pbi_linux import assets
-from pbi_linux.common import Paths, wine_env
+from pbi_linux.common import Paths
 from pbi_linux.installation import Installation
+from pbi_linux.wine import maintenance_env
 
 CHECKS = 79
 
@@ -48,7 +49,7 @@ def main():
     result = {'passed': False, 'runtime_version': manifest['version'],
               'scope': 'Own pipes in one process of an own prefix; no Desktop, pbir or Power BI pipe',
               'real_report_modified': False, 'architecture': 'x86_64'}
-    environment = wine_env(prefix)
+    environment = maintenance_env(prefix)
     environment['WINEDLLOVERRIDES'] += ';mscoree,mshtml=d'
     try:
         p = subprocess.run(command, capture_output=True, text=True, timeout=90)

@@ -13,6 +13,7 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'src'))
 from pbi_linux import assets, cli, common, coordination, desktop, launch, pe_cache, provision
+from pbi_linux.wine import Prefix
 
 
 class ReliabilityTests(unittest.TestCase):
@@ -114,7 +115,7 @@ class ReliabilityTests(unittest.TestCase):
                                                'powerbi_version': '2.160.1233.0'})
         failure = subprocess.CalledProcessError(1, 'update-desktop-database')
         with patch.object(coordination, 'busy', return_value=False), patch.object(provision, 'run'), \
-             patch.object(provision, 'configure', return_value={}), patch.object(provision, 'stop_server'), \
+             patch.object(provision, 'configure', return_value={}), patch.object(Prefix, 'stop_server'), \
              patch.object(provision, 'verified_webview'), patch.object(pe_cache, 'prepare'), \
              patch.object(desktop, 'integrate', side_effect=failure), \
              patch('sys.stderr', new_callable=io.StringIO) as stderr, patch('sys.stdout', new_callable=io.StringIO):

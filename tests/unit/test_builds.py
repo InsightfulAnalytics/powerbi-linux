@@ -5,10 +5,11 @@ import os
 import sys
 import tempfile
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'src'))
 from pbi_linux import builds, common, legacy_html, launch, options_show, patches, provision
+from pbi_linux.wine import Recording
 from pbi_linux.installation import Installation
 
 
@@ -83,7 +84,7 @@ class VersionedRecipeTests(unittest.TestCase):
             registered['Microsoft.Mashup.Client.UI.dll'] = 'a' * 64
             with builds.override('2.159.883.0', originals=registered):
                 with self.assertRaisesRegex(common.Error, 'Checksum verification failed'):
-                    patches.install(prefix, Path('/runtime'), prefix / 'log')
+                    patches.install(Recording(prefix, Path('/runtime')), prefix / 'log')
             self.assertEqual(list((prefix / 'powerbi-linux-originals').iterdir()), [])
             for name, expected in inputs.items():
                 self.assertEqual(common.digest(app / name), expected)
@@ -107,7 +108,7 @@ class VersionedRecipeTests(unittest.TestCase):
                 with builds.override(selected, originals=first), builds.override(other, originals=second):
                     self.assertEqual(dict(builds.by_desktop_assembly(first[windows]).originals), first)
                     with self.assertRaisesRegex(common.Error, 'Checksum verification failed'):
-                        patches.install(prefix, Path('/runtime'), prefix / 'log')
+                        patches.install(Recording(prefix, Path('/runtime')), prefix / 'log')
                 self.assertEqual(list((prefix / 'powerbi-linux-originals').iterdir()), [])
                 self.assertEqual(common.digest(app / windows), first[windows])
 
@@ -149,10 +150,10 @@ class VersionedRecipeTests(unittest.TestCase):
                   patch.object(patches.signin, 'patch_windows', return_value=b'desktop'),
                   patch.object(patches.autorecovery, 'patch_windows', side_effect=lambda data: data),
                   patch.object(patches.text_pickers, 'patch_document', return_value=b'editor'),
-                  patch.object(patches.tooltips, 'patch_document', return_value=b'tooltips'),
-                  patch.object(patches, 'run', side_effect=RuntimeError('stop before invoking Wine'))):
+                  patch.object(patches.tooltips, 'patch_document', return_value=b'tooltips')):
+                wine = Recording(prefix, runtime, respond=Mock(side_effect=RuntimeError('stop before invoking Wine')))
                 with self.assertRaisesRegex(RuntimeError, 'stop before invoking Wine'):
-                    patches.install(prefix, runtime, root / 'setup.log')
+                    patches.install(wine, root / 'setup.log')
             staged = prefix / 'drive_c/powerbi-linux-setup/WinRTStubs.cs'
             current = Path(patches.__file__).resolve().parents[1] / 'helpers/WinRTStubs.cs'
             self.assertEqual(staged.read_bytes(), current.read_bytes())

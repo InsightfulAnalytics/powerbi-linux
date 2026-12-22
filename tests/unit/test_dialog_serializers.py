@@ -9,6 +9,7 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'src'))
 from pbi_linux import common, dialog_serializers, patches
+from pbi_linux.wine import Recording
 
 FLOATING, DROPFORM = dialog_serializers.RESOURCES
 
@@ -119,11 +120,11 @@ class DialogSerializerTests(unittest.TestCase):
             picker.parent.mkdir(parents=True)
             picker.write_bytes(b'unsupported stylesheet')
             with patches.builds.override(recipe_name, originals=originals), \
-                    patch.object(patches.legacy_html, 'patch_ui', return_value=b'html'), \
-                    patch.object(patches, 'run') as run:
+                    patch.object(patches.legacy_html, 'patch_ui', return_value=b'html'):
+                wine = Recording(prefix, Path('/unused-runtime'))
                 with self.assertRaises(common.Error) as raised:
-                    patches.install(prefix, Path('/unused-runtime'), prefix / 'log')
-                run.assert_not_called()
+                    patches.install(wine, prefix / 'log')
+                self.assertEqual(wine.calls, [])
             for name, sha in originals.items():
                 self.assertEqual(common.digest(app / name), sha)
             return str(raised.exception)

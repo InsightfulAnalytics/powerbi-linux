@@ -15,6 +15,7 @@ from types import SimpleNamespace
 import sys
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]/'src'))
 from pbi_linux import assets, common, coordination, launch, patches, provision, pe_cache, desktop, webview, cli
+from pbi_linux.wine import Prefix, maintenance_env
 from pbi_linux.installation import Installation
 
 
@@ -286,11 +287,11 @@ class ProductTests(unittest.TestCase):
         before=set((self.paths.data/'profiles').iterdir())
         with patch.object(coordination,'busy',return_value=False), patch.object(provision,'run') as run, \
              patch.object(provision,'configure',return_value={'new.dll':'b'*64}) as configure, \
-             patch.object(provision,'stop_server'), patch.object(pe_cache,'prepare'), \
+             patch.object(Prefix,'stop_server'), patch.object(pe_cache,'prepare'), \
              patch.object(provision,'verified_webview',return_value=self.root/'msedge.dll'), \
              patch.object(desktop,'integrate'):
             provision.maintain(self.paths,SimpleNamespace(command='repair'))
-        self.assertEqual(configure.call_args.args[0],prefix)
+        self.assertEqual(configure.call_args.args[0].prefix,prefix)
         self.assertEqual(set((self.paths.data/'profiles').iterdir()),before)
         self.assertEqual(common.read_json(self.paths.active)['prefix'],str(prefix))
         self.assertFalse(self.paths.previous.exists())
@@ -311,11 +312,11 @@ class ProductTests(unittest.TestCase):
         marker=self.paths.state/'maintenance.json'
         args=SimpleNamespace(command='update',runtime='synthetic-archive',runtime_sha256='b'*64)
         def interrupted(target, *unused):
-            (target/'partial-change').write_text('in-place change')
+            (target.prefix/'partial-change').write_text('in-place change')
             raise common.Error('Synthetic configure failure')
         with patch.object(coordination,'busy',return_value=False), patch.object(provision,'run'), \
              patch.object(provision,'install_runtime',return_value=newer), \
-             patch.object(provision,'stop_server'), patch.object(pe_cache,'prepare'), \
+             patch.object(Prefix,'stop_server'), patch.object(pe_cache,'prepare'), \
              patch.object(provision,'verified_webview',return_value=self.root/'msedge.dll'), \
              patch.object(desktop,'integrate'), patch.object(provision,'configure',side_effect=interrupted):
             with self.assertRaises(common.Error):
@@ -327,7 +328,7 @@ class ProductTests(unittest.TestCase):
         self.assertEqual(list((self.paths.data/'profiles').iterdir()),[prefix])
         with patch.object(coordination,'busy',return_value=False), patch.object(provision,'run'), \
              patch.object(provision,'install_runtime',return_value=newer), \
-             patch.object(provision,'stop_server'), patch.object(pe_cache,'prepare'), \
+             patch.object(Prefix,'stop_server'), patch.object(pe_cache,'prepare'), \
              patch.object(provision,'verified_webview',return_value=self.root/'msedge.dll'), \
              patch.object(desktop,'integrate'), patch.object(provision,'configure',return_value={}):
             provision.maintain(self.paths,args)
@@ -343,7 +344,7 @@ class ProductTests(unittest.TestCase):
         initial={'prefix':str(prefix),'runtime':str(runtime),'patches':{},'runtime_sha256':'a'*64}
         common.atomic_json(self.paths.active,initial)
         with patch.object(coordination,'busy',return_value=False), patch('builtins.print') as output, \
-             patch.object(provision,'stop_server') as stopped:
+             patch.object(Prefix,'stop_server') as stopped:
             def interrupt(command, **kwargs):
                 self.assertIn('in place',output.call_args.args[0])
                 self.assertIn('no snapshot or automatic rollback',output.call_args.args[0])
@@ -383,7 +384,7 @@ class ProductTests(unittest.TestCase):
              patch.object(provision,'webview_config',return_value=provision.webview_config()), \
              patch.object(assets,'download',return_value=source), patch.object(assets,'cache_copy'), \
              patch.object(provision,'install_runtime',return_value=runtime), \
-             patch.object(provision,'run',side_effect=stage), patch.object(provision,'stop_server'), \
+             patch.object(provision,'run',side_effect=stage), patch.object(Prefix,'stop_server'), \
              patch.object(provision,'configure',return_value={}), \
              patch.object(provision,'verified_webview',return_value=edge), patch.object(pe_cache,'prepare'), \
              patch.object(desktop,'integrate') as integration, patch('builtins.print') as output:
@@ -497,7 +498,7 @@ class ProductTests(unittest.TestCase):
                  'WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS':'--remote-debugging-port=9229'}), \
              patch.object(launch,'verified_webview',return_value=prefix/'edge.dll'), patch.object(pe_cache,'refresh',return_value=False):
             env=launch.environment(self.paths,install)
-            setup_env=common.wine_env(prefix)
+            setup_env=maintenance_env(prefix)
         self.assertNotIn('PBI_UI_DIAGNOSTICS',env)
         self.assertNotIn('PBI_WAYLAND_CAPTURE_DIR',env)
         self.assertNotIn('remote-debugging',env['WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS'])

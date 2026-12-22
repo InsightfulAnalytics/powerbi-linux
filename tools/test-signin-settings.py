@@ -11,8 +11,9 @@ import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'src'))
-from pbi_linux.common import Paths, wine_env
+from pbi_linux.common import Paths
 from pbi_linux.installation import Installation
+from pbi_linux.wine import COMPILER, maintenance_env, windows_path
 
 
 def main():
@@ -33,9 +34,9 @@ def main():
     with zipfile.ZipFile(archive, 'w') as z:
         for name, data in parts.items():
             z.writestr(name, data)
-    env = wine_env(prefix)
+    env = maintenance_env(prefix)
     wine = runtime / 'bin/wine'
-    windows = lambda path: 'Z:' + str(path).replace('/', '\\')
+    windows = windows_path
 
     def run(name, args, expected=0):
         r = subprocess.run([str(wine), *map(str, args)], env=env, capture_output=True,
@@ -46,7 +47,7 @@ def main():
         return r.stdout
 
     helper = out / 'ConfigureSignIn.exe'
-    run('compile', [r'C:\windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe',
+    run('compile', [COMPILER,
                     '/nologo', '/out:' + windows(helper), windows(ROOT / 'src/helpers/ConfigureSignIn.cs')])
     args = [windows(app), windows(fixture)]
     before = archive.read_bytes()

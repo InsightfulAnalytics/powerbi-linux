@@ -9,8 +9,9 @@ import sys
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'src'))
 from pbi_linux import assets
-from pbi_linux.common import Paths, wine_env
+from pbi_linux.common import Paths
 from pbi_linux.installation import Installation
+from pbi_linux.wine import COMPILER, maintenance_env, windows_path
 
 
 def main():
@@ -19,14 +20,14 @@ def main():
     assets.verify_runtime(runtime)
     output = ROOT / '.local/number-format' / datetime.datetime.now().strftime('%Y%m%d-%H%M%S-%f')
     output.mkdir(parents=True, mode=0o700)
-    win = lambda p: 'Z:' + str(p).replace('/', chr(92))
+    win = windows_path
     exe = output / 'NumberFormatProbe.exe'
-    env = wine_env(installed.prefix)
+    env = maintenance_env(installed.prefix)
     result = {'passed': False, 'runtime': runtime.name,
               'scope': 'oleaut32 VarFormat scaling commas and VarDecRound, oledb32 VARIANT to currency'}
     try:
         for label, args in [
-            ('compile', [r'C:\windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe',
+            ('compile', [COMPILER,
                          '/nologo', '/out:' + win(exe), win(ROOT / 'tests/e2e/number-format-probe.cs')]),
             ('probe', [win(exe)]),
         ]:

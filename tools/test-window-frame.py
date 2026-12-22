@@ -10,9 +10,10 @@ import sys
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'src'))
-from pbi_linux.common import Paths, wine_env, digest
+from pbi_linux.common import Paths, digest
 from pbi_linux.installation import Installation
 from pbi_linux import assets
+from pbi_linux.wine import COMPILER, maintenance_env, windows_path
 
 
 def main():
@@ -30,10 +31,10 @@ def main():
     target = args.assembly_dir.resolve() if args.assembly_dir else app
     output = ROOT / '.local/window-frame-tests' / datetime.datetime.now().strftime('%Y%m%d-%H%M%S-%f')
     output.mkdir(parents=True, mode=0o700)
-    win = lambda path: 'Z:' + str(path).replace('/', chr(92))
+    win = windows_path
     executable = output / 'window-frame-probe.exe'
     mode = 'baseline' if args.baseline else 'candidate'
-    env = wine_env(installed.prefix)
+    env = maintenance_env(installed.prefix)
     result = {'passed': False, 'mode': mode, 'report_opened': False,
               'scope': 'Disposable forms using the actual custom-caption base, not a full UI/release gate',
               'runtime_sha256': installed.runtime_sha256,
@@ -43,7 +44,7 @@ def main():
         result['helper_sha256'] = digest(helper)
     try:
         commands = [
-            ('compile', [r'C:\windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe',
+            ('compile', [COMPILER,
                          '/nologo', '/optimize+', '/r:System.Windows.Forms.dll', '/r:System.Drawing.dll',
                          '/out:' + win(executable), win(ROOT / 'tests/e2e/window-frame-probe.cs')]),
             ('probe', [win(executable), win(target), win(app), mode] + (['--hold'] if args.hold else [])),

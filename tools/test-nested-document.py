@@ -15,8 +15,9 @@ import sys
 
 root = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(root / 'src'))
-from pbi_linux.common import Paths, wine_env
+from pbi_linux.common import Paths
 from pbi_linux.installation import Installation
+from pbi_linux.wine import COMPILER, maintenance_env, windows_path
 
 
 def main():
@@ -27,16 +28,16 @@ def main():
     output = root / '.local/nested-document' / datetime.datetime.now().strftime('%Y%m%d-%H%M%S-%f')
     output.mkdir(parents=True, mode=0o700)
     wine = runtime / 'bin/wine'
-    env = wine_env(prefix)
+    env = maintenance_env(prefix)
     source = root / 'tests/e2e/nested-document-probe.cs'
     executable = output / 'NestedDocumentProbe.exe'
-    win = lambda path: 'Z:' + str(path).replace('/', chr(92))
+    win = windows_path
     print('Opening two offline test windows; no action is sent to Desktop.', flush=True)
     result = {'passed': False, 'scope': 'document loaded in a modal dialog shown from a page script',
               'installation_modified': False}
     try:
         commands = [
-            ('compile', [r'C:\windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe',
+            ('compile', [COMPILER,
                          '/nologo', '/platform:x64', '/r:System.Windows.Forms.dll',
                          '/r:System.Drawing.dll', '/out:' + win(executable), win(source)], 30),
             ('probe', [win(executable)], 45),

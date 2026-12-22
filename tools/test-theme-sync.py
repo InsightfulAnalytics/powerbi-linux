@@ -11,9 +11,10 @@ from types import SimpleNamespace
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'src'))
-from pbi_linux.common import Paths, digest, wine_env
+from pbi_linux.common import Paths, digest
 from pbi_linux.installation import Installation
 from pbi_linux import theme
+from pbi_linux.wine import BIN, Prefix, maintenance_env, windows_path
 
 
 def main():
@@ -29,13 +30,13 @@ def main():
         parser.error('The production prefix cannot be used for this test')
     output = ROOT / '.local/theme-tests' / datetime.datetime.now().strftime('%Y%m%d-%H%M%S-%f')
     output.mkdir(parents=True, mode=0o700)
-    env = wine_env(prefix)
+    env = maintenance_env(prefix)
     wine = runtime / 'bin/wine'
-    win = lambda path: 'Z:' + str(path).replace('/', chr(92))
-    bridge = theme.ThemeSync(SimpleNamespace(state=output, session=output), runtime, env)
+    win = windows_path
+    bridge = theme.ThemeSync(SimpleNamespace(state=output, session=output), Prefix(prefix, runtime), env)
     result = {'passed': False, 'report_opened': False,
               'scope': 'Synthetic WinForms receiver and original Desktop ThemeService, not the full report UI',
-              'assembly_sha256': digest(prefix / 'drive_c/Program Files/Microsoft Power BI Desktop/bin/Microsoft.PowerBI.Client.Windows.dll')}
+              'assembly_sha256': digest(prefix / BIN / 'Microsoft.PowerBI.Client.Windows.dll')}
     try:
         # Test the actual Python startup/compiler path, including native Wayland.
         bridge.start()
@@ -46,7 +47,7 @@ def main():
         commands = [
             ('compile', [theme.COMPILER, '/nologo', '/r:System.Windows.Forms.dll',
                          '/out:' + win(probe), win(ROOT / 'tests/e2e/theme-sync-probe.cs')]),
-            ('probe', [win(probe), win(prefix / 'drive_c/Program Files/Microsoft Power BI Desktop/bin'),
+            ('probe', [win(probe), win(prefix / BIN),
                        win(bridge.helper)]),
         ]
         # Stop the host watcher before the synthetic test deliberately changes

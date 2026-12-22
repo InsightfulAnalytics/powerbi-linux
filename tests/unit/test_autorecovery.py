@@ -8,6 +8,7 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'src'))
 from pbi_linux import autorecovery, common, patches
+from pbi_linux.wine import Recording
 
 
 def synthetic_resource():
@@ -75,11 +76,11 @@ class AutoRecoveryTests(unittest.TestCase):
                     patch.object(patches.legacy_html, 'patch_ui', return_value=b'html'), \
                     patch.object(patches.dialog_serializers, 'patch_ui', side_effect=lambda data: data), \
                     patch.object(patches.options_show, 'patch_ui', side_effect=lambda data: data), \
-                    patch.object(patches.signin, 'patch_windows', return_value=b'email'), \
-                    patch.object(patches, 'run') as run:
+                    patch.object(patches.signin, 'patch_windows', return_value=b'email'):
+                wine = Recording(prefix, Path('/unused-runtime'))
                 with self.assertRaises(common.Error) as raised:
-                    patches.install(prefix, Path('/unused-runtime'), prefix / 'log')
-                run.assert_not_called()
+                    patches.install(wine, prefix / 'log')
+                self.assertEqual(wine.calls, [])
             for name, sha in originals.items():
                 self.assertEqual(common.digest(app / name), sha)
             self.assertEqual(list((prefix / 'powerbi-linux-originals').iterdir()), [])

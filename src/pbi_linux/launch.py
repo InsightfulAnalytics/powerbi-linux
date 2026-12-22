@@ -152,9 +152,9 @@ def _stop(paths):
     # 5: no such unit. Any other failure: still end the Wine processes below.
     problem = '' if stopped.returncode in (0, 5) else (stopped.stderr.strip() or 'systemctl failed')
     # Wine started outside the session (an interrupted repair, a manual run).
-    for profile_prefix, runtime in leftover_prefixes(paths):
-        env = dict(os.environ, WINEPREFIX=str(profile_prefix))
-        subprocess.run([runtime/'bin/wineserver', '-k'], env=env, stdout=subprocess.DEVNULL,
+    for wine in leftover_prefixes(paths):
+        env = dict(os.environ, WINEPREFIX=str(wine.prefix))
+        subprocess.run([wine.wineserver, '-k'], env=env, stdout=subprocess.DEVNULL,
                        stderr=subprocess.DEVNULL, timeout=10)
     deadline = time.monotonic() + STOP_WAIT
     while busy(paths) and time.monotonic() < deadline:
@@ -175,14 +175,14 @@ def _stop(paths):
 
 
 def leftover_prefixes(paths):
-    """(prefix, runtime) for each managed prefix that still has Wine processes."""
+    """The wine.Prefix of each managed prefix that still has Wine processes."""
     try:
         installation = active(paths)
     except (Error, OSError):
         # stop must still end the session when the metadata is damaged.
         return []
-    prefix, runtime = installation.prefix, installation.runtime
-    return [(prefix, runtime)] if busy(paths) and (runtime/'bin/wineserver').exists() else []
+    wine = installation.wine
+    return [wine] if busy(paths) and wine.wineserver.exists() else []
 
 
 def open_file(paths, value, diagnostics=False):
@@ -267,7 +267,7 @@ def broker(paths, diagnostics=False):
 def _broker(paths, diagnostics):
     installation = active(paths)
     env = environment(paths, installation)
-    prefix, runtime = installation.prefix, installation.runtime
+    prefix, wine = installation.prefix, installation.wine
     flags = env['WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS']
     if diagnostics:
         captures = paths.state/'diagnostic-captures'
@@ -280,12 +280,11 @@ def _broker(paths, diagnostics):
         env['WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS'] = flags
     # Elevated WebView2 hosts can ignore environment overrides. Set the effective
     # prefix policy once at session startup so heap/test settings really apply.
-    run([runtime/'bin/wine', 'reg.exe', 'add',
-         r'HKLM\Software\Policies\Microsoft\Edge\WebView2\AdditionalBrowserArguments',
-         '/v', 'PBIDesktop.exe', '/t', 'REG_SZ', '/d', flags, '/f'], env=env, log=paths.state/'session.log')
+    run(wine.reg_add_command(r'HKLM\Software\Policies\Microsoft\Edge\WebView2\AdditionalBrowserArguments',
+                             'PBIDesktop.exe', 'REG_SZ', flags), env=env, log=paths.state/'session.log')
     children = []
     started = False
-    theme_sync = ThemeSync(paths, runtime, env)
+    theme_sync = ThemeSync(paths, wine, env)
     with socket.socket(socket.AF_UNIX) as server:
         # Created 0600, not chmodded after bind: no moment with wider access. No
         # other thread runs yet, so the process-wide umask affects nothing else.
@@ -331,9 +330,9 @@ def _broker(paths, diagnostics):
                         if bool(value.get('diagnostics', False)) != diagnostics:
                             raise Error('Close the current session before switching diagnostic mode')
                         filename = file_argument(value.get('file'))
-                        args = [runtime/'bin/wine', 'PBIDesktop.exe']
+                        args = wine.command('PBIDesktop.exe')
                         if filename:
-                            converted = run([runtime/'bin/winepath', '-w', filename], env=env).strip()
+                            converted = run([wine.winepath, '-w', filename], env=env).strip()
                             args.append(converted)
                         log_path = paths.state/'session.log'
                         with log_path.open('ab') as log:
@@ -358,9 +357,9 @@ def _broker(paths, diagnostics):
             # A normal Desktop exit and `systemctl stop` follow the same path.
             # Other prefixes have different servers and remain unaffected.
             try:
-                subprocess.run([runtime/'bin/wineserver','-k'],env=env,
+                subprocess.run([wine.wineserver,'-k'],env=env,
                                stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,timeout=2)
-                subprocess.run([runtime/'bin/wineserver','-w'],env=env,
+                subprocess.run([wine.wineserver,'-w'],env=env,
                                stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,timeout=5)
             except (OSError,subprocess.TimeoutExpired):
                 # The cgroup still provides the bounded final cleanup.

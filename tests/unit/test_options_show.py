@@ -9,6 +9,7 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'src'))
 from pbi_linux import common, options_show, patches
+from pbi_linux.wine import Recording
 
 SHOW = options_show._SHOW
 
@@ -101,11 +102,11 @@ class OptionsShowTests(unittest.TestCase):
             with patches.builds.override(recipe_name, originals=originals), \
                     patch.object(patches.legacy_html, 'patch_ui', return_value=b'html'), \
                     patch.object(patches.dialog_serializers, 'patch_ui', side_effect=serializers), \
-                    patch.object(patches.options_show, 'patch_ui', side_effect=options), \
-                    patch.object(patches, 'run') as run:
+                    patch.object(patches.options_show, 'patch_ui', side_effect=options):
+                wine = Recording(prefix, Path('/unused-runtime'))
                 with self.assertRaisesRegex(common.Error, 'stop here'):
-                    patches.install(prefix, Path('/unused-runtime'), prefix / 'log')
-                run.assert_not_called()
+                    patches.install(wine, prefix / 'log')
+                self.assertEqual(wine.calls, [])
             # Nothing was replaced before the guard failed.
             for name, sha in originals.items():
                 self.assertEqual(common.digest(app / name), sha)

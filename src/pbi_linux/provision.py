@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Verified per-user provisioning and explicit in-place maintenance."""
+import contextlib
 import json
 import os
 from pathlib import Path
@@ -10,8 +11,9 @@ import time
 import uuid
 import zipfile
 from . import assets, builds, coordination, fonts as font_files, patches, pe_cache, webview, resources
-from .common import Error, checksum as normalized_checksum, atomic_json, check_digest, digest, read_json, run, wine_env
+from .common import Error, checksum as normalized_checksum, atomic_json, check_digest, digest, read_json, run
 from .installation import BIN, Installation, desktop_version, pe_cache_dir  # BIN re-exported for tools and tests
+from .wine import Prefix, windows_path
 
 FLAGS = resources.BASE_BROWSER_FLAGS
 
@@ -86,37 +88,45 @@ def runtime_intact(runtime):
         return False
 
 
-def registry(wine, env, key, name, kind, value, log):
-    run([wine, 'reg.exe', 'add', key, '/v', name, '/t', kind, '/d', value, '/f'], env=env, log=log)
+@contextlib.contextmanager
+def stopping_wine(wine, env, log):
+    """Stop the prefix's Wine server when the block ends.
+
+    A stop that fails after the block already failed must not replace the
+    block's own error: that is the one the user and the log need.
+    """
+    try:
+        yield
+    except BaseException:
+        with contextlib.suppress(Error):
+            wine.stop_server(env, log)
+        raise
+    wine.stop_server(env, log)
 
 
-def stop_server(runtime, env, log):
-    # Stop only this managed prefix, after idle checks exclude a user session.
-    subprocess.run([str(runtime/'bin/wineserver'), '-k'], env=env, capture_output=True)
-    run([runtime/'bin/wineserver', '-w'], env=env, timeout=30, log=log)
-
-
-def configure(prefix, runtime, paths, log):
+def configure(wine, paths, log):
+    """Registry, WebView2, fonts and patches of one prefix (a wine.Prefix)."""
     from . import legacy_html
-    env, wine = wine_env(prefix), runtime/'bin/wine'
+    prefix, runtime = wine.prefix, wine.runtime
+    env = wine.env()
     env['WINEDLLOVERRIDES'] = 'winemenubuilder.exe=d;msxml3,msxml6,msxml6r=b'
-    legacy_html.register(prefix, runtime, log)
-    registry(wine, env, r'HKCU\Software\Wine\DllOverrides', 'winemenubuilder.exe', 'REG_SZ', '', log)
-    registry(wine, env, r'HKCU\Software\Wine\Drivers', 'Graphics', 'REG_SZ', 'wayland', log)
-    registry(wine, env, r'HKCU\Software\Wine\AppDefaults\msedgewebview2.exe', 'Version', 'REG_SZ', 'win7', log)
+    legacy_html.register(wine, log)
+    wine.reg_add(env, r'HKCU\Software\Wine\DllOverrides', 'winemenubuilder.exe', 'REG_SZ', '', log)
+    wine.reg_add(env, r'HKCU\Software\Wine\Drivers', 'Graphics', 'REG_SZ', 'wayland', log)
+    wine.reg_add(env, r'HKCU\Software\Wine\AppDefaults\msedgewebview2.exe', 'Version', 'REG_SZ', 'win7', log)
     # Links Desktop opens start the browser outside the session; see open-url.
     # winebrowser splits this list at commas, falls back to the next entry and
     # parses each one as a Windows command line, so a path with spaces is quoted.
     opener = Path(__file__).resolve().parent / 'open-url'
     if not any(c in str(opener) for c in ',"'):
-        registry(wine, env, r'HKCU\Software\Wine\WineBrowser', 'Browsers', 'REG_SZ',
-                 '"' + str(opener) + '",xdg-open', log)
-    registry(wine, env, r'HKCU\Software\Microsoft\Avalon.Graphics', 'DisableHWAcceleration', 'REG_DWORD', '1', log)
+        wine.reg_add(env, r'HKCU\Software\Wine\WineBrowser', 'Browsers', 'REG_SZ',
+                     '"' + str(opener) + '",xdg-open', log)
+    wine.reg_add(env, r'HKCU\Software\Microsoft\Avalon.Graphics', 'DisableHWAcceleration', 'REG_DWORD', '1', log)
     # Desktop's documented policy: validated releases are managed by this project.
-    registry(wine, env, r'HKLM\Software\Microsoft\Microsoft Power BI Desktop',
-             'DisableUpdateNotification', 'REG_DWORD', '1', log)
-    registry(wine, env, r'HKLM\Software\Policies\Microsoft\Edge\WebView2\AdditionalBrowserArguments',
-             'PBIDesktop.exe', 'REG_SZ', resources.browser_flags(settings(paths)), log)
+    wine.reg_add(env, r'HKLM\Software\Microsoft\Microsoft Power BI Desktop',
+                 'DisableUpdateNotification', 'REG_DWORD', '1', log)
+    wine.reg_add(env, r'HKLM\Software\Policies\Microsoft\Edge\WebView2\AdditionalBrowserArguments',
+                 'PBIDesktop.exe', 'REG_SZ', resources.browser_flags(settings(paths)), log)
     browser=webview_config(runtime)
     if browser.get('distribution')=='fixed':
         try:
@@ -125,8 +135,8 @@ def configure(prefix, runtime, paths, log):
             payload=assets.download(browser['url'],browser['sha256'],paths.cache/'downloads')
             source=webview.install(prefix,payload,browser,log)
         fixed_path='C:\\powerbi-linux-webview\\'+source.parent.name
-        registry(wine,env,r'HKLM\Software\Policies\Microsoft\Edge\WebView2\BrowserExecutableFolder',
-                 '*','REG_SZ',fixed_path,log)
+        wine.reg_add(env,r'HKLM\Software\Policies\Microsoft\Edge\WebView2\BrowserExecutableFolder',
+                     '*','REG_SZ',fixed_path,log)
     system32 = prefix/'drive_c/windows/system32'
     for file in (runtime/'dxvk').glob('*.dll'):
         shutil.copy2(file, system32/file.name)
@@ -147,11 +157,11 @@ def configure(prefix, runtime, paths, log):
                     # but takes this one as its last resort.
                     'Arial':'Liberation Sans'}
     for name, face in replacements.items():
-        registry(wine, env, r'HKCU\Software\Wine\Fonts\Replacements', name, 'REG_SZ', face, log)
+        wine.reg_add(env, r'HKCU\Software\Wine\Fonts\Replacements', name, 'REG_SZ', face, log)
     # A replacement only applies while its family is missing, so Desktop's own
     # Segoe UI, once registered, takes over from Selawik in GDI and DirectWrite.
     def register_font(value, target):
-        registry(wine, env, font_files.FONTS_KEY, value, 'REG_SZ', target, log)
+        wine.reg_add(env, font_files.FONTS_KEY, value, 'REG_SZ', target, log)
     font_files.install(prefix, register_font)
     font_files.install_metric_copies(prefix, register_font)
     font_files.sans_standard_font(prefix)
@@ -160,8 +170,8 @@ def configure(prefix, runtime, paths, log):
     face = 'Selawik'.encode('utf-16-le').ljust(64, b'\0')
     for name in ('MessageFont', 'StatusFont', 'CaptionFont', 'SmCaptionFont', 'MenuFont', 'IconFont'):
         raw = struct.pack('<5i8B', -12, 0, 0, 0, 400, 0, 0, 0, 1, 0, 0, 0, 0) + face
-        registry(wine, env, r'HKCU\Control Panel\Desktop\WindowMetrics', name, 'REG_BINARY', raw.hex(), log)
-    return patches.install(prefix, runtime, log)
+        wine.reg_add(env, r'HKCU\Control Panel\Desktop\WindowMetrics', name, 'REG_BINARY', raw.hex(), log)
+    return patches.install(wine, log)
 
 
 def activate(paths, prefix, runtime, hashes, runtime_sha, powerbi_version=None):
@@ -182,6 +192,27 @@ def require_recipe(installation, runtime):
     recipe = installation.recipe_id if installation and installation.recipe_id is not None else 'powerbi-' + recorded
     if recipe != 'powerbi-' + recorded:
         raise Error('Unsupported installation recipe; use the matching project release')
+
+
+def setup_stages(wine, env, inputs, gecko):
+    """Setup's resumable stages: (name, command, environment), in order."""
+    init_env = dict(env, WINEDLLOVERRIDES='winemenubuilder.exe=d;mscoree,mshtml=')
+    net_env = dict(env, WINEDLLOVERRIDES='winemenubuilder.exe=d;fusion=b;mscoree=n;msxml3,msxml6,msxml6r=b')
+    ndp = r'HKLM\Software\Microsoft\NET Framework Setup\NDP\v4\Full'
+    return [('wineboot', wine.command('wineboot.exe', '-u'), init_env),
+            ('wayland', wine.reg_add_command(r'HKCU\Software\Wine\Drivers', 'Graphics', None, 'wayland'), env),
+            ('win7', wine.command('winecfg.exe', '-v', 'win7'), env),
+            ('dotnet40', wine.command(inputs/'dotnet40.exe', '/q', '/norestart'),
+             dict(env, WINEDLLOVERRIDES='winemenubuilder.exe=d;fusion=b')),
+            ('dotnet40-install-key', wine.reg_add_command(ndp, 'Install', 'REG_DWORD', '1'), env),
+            ('dotnet40-version-key', wine.reg_add_command(ndp, 'Version', 'REG_SZ', '4.0.30319'), env),
+            ('mscoree', wine.reg_add_command(r'HKCU\Software\Wine\DllOverrides', 'mscoree', None, 'native'), env),
+            ('dotnet48', wine.command(inputs/'dotnet48.exe', '/q', '/norestart'), net_env),
+            ('win10', wine.command('winecfg.exe', '-v', 'win10'), env),
+            ('gecko-x86', wine.command('msiexec.exe', '/i', windows_path(gecko['x86']), '/qn'), env),
+            ('gecko-x86_64', wine.command('msiexec.exe', '/i', windows_path(gecko['x86_64']), '/qn'), env),
+            ('powerbi', wine.command(inputs/'powerbi.exe', '-quiet', '-norestart', 'ACCEPT_EULA=1',
+                                     'DISABLE_UPDATE_NOTIFICATION=1'), env)]
 
 
 def setup(paths, args):
@@ -222,8 +253,8 @@ def setup(paths, args):
         progress = prefix/'provision.json'
         state = read_json(progress) if progress.exists() else {'stages':[]}
         log = paths.state/'setup.log'
-        env = wine_env(prefix)
-        wine = runtime/'bin/wine'
+        wine = Prefix(prefix, runtime)
+        env = wine.env()
         inputs = prefix/'drive_c/powerbi-linux-inputs'
         inputs.mkdir(parents=True, exist_ok=True)
         for name, source, expected in [('dotnet40.exe', dotnet40, config['dotnet40']['sha256']),
@@ -232,27 +263,13 @@ def setup(paths, args):
             target = inputs/name
             if not target.exists() or digest(target) != expected:
                 run(['cp','--reflink=auto',source,target],timeout=120)
-        init_env = dict(env, WINEDLLOVERRIDES='winemenubuilder.exe=d;mscoree,mshtml=')
-        net_env = dict(env, WINEDLLOVERRIDES='winemenubuilder.exe=d;fusion=b;mscoree=n;msxml3,msxml6,msxml6r=b')
-        stages = [('wineboot', [wine, 'wineboot.exe', '-u'], init_env),
-                  ('wayland', [wine,'reg.exe','add',r'HKCU\Software\Wine\Drivers','/v','Graphics','/d','wayland','/f'],env),
-                  ('win7', [wine, 'winecfg.exe', '-v', 'win7'], env),
-                  ('dotnet40', [wine, inputs/'dotnet40.exe', '/q', '/norestart'], dict(env,WINEDLLOVERRIDES='winemenubuilder.exe=d;fusion=b')),
-                  ('dotnet40-install-key', [wine,'reg.exe','add',r'HKLM\Software\Microsoft\NET Framework Setup\NDP\v4\Full','/v','Install','/t','REG_DWORD','/d','1','/f'],env),
-                  ('dotnet40-version-key', [wine,'reg.exe','add',r'HKLM\Software\Microsoft\NET Framework Setup\NDP\v4\Full','/v','Version','/t','REG_SZ','/d','4.0.30319','/f'],env),
-                  ('mscoree', [wine,'reg.exe','add',r'HKCU\Software\Wine\DllOverrides','/v','mscoree','/d','native','/f'],env),
-                  ('dotnet48', [wine, inputs/'dotnet48.exe', '/q', '/norestart'], net_env),
-                  ('win10', [wine, 'winecfg.exe', '-v', 'win10'], env),
-                  ('gecko-x86', [wine,'msiexec.exe','/i', 'Z:'+str(gecko['x86']).replace('/','\\'),'/qn'], env),
-                  ('gecko-x86_64', [wine,'msiexec.exe','/i','Z:'+str(gecko['x86_64']).replace('/','\\'),'/qn'], env),
-                  ('powerbi', [wine, inputs/'powerbi.exe', '-quiet', '-norestart', 'ACCEPT_EULA=1',
-                               'DISABLE_UPDATE_NOTIFICATION=1'], env)]
+        stages = setup_stages(wine, env, inputs, gecko)
         messages = {'wineboot':'Preparing your private installation...',
                     'dotnet40':'Installing Microsoft .NET prerequisites (may take several minutes without output; please wait)...',
                     'dotnet48':'Installing Microsoft .NET Framework 4.8 (may take several minutes without output; please wait)...',
                     'gecko-x86':'Preparing embedded HTML support...',
                     'powerbi':'Installing Microsoft Power BI Desktop (may take several minutes without output; please wait)...'}
-        try:
+        with stopping_wine(wine, env, log):
             for name, command, stage_env in stages:
                 if name in state['stages']:
                     continue
@@ -262,7 +279,7 @@ def setup(paths, args):
                 # Wine's Unix exit status as 194. Only installers may return it.
                 codes=(0,194) if name in ('dotnet40','dotnet48','powerbi') else (0,)
                 run(command, env=stage_env, timeout=1800, log=log, success_codes=codes)
-                stop_server(runtime, env, log)
+                wine.stop_server(env, log)
                 state['stages'].append(name)
                 atomic_json(progress, state)
             # Make a supplied offline CAB available to configure without copying
@@ -273,8 +290,8 @@ def setup(paths, args):
             if not cached.exists():
                 assets.cache_copy(payload,browser['sha256'],downloads)
             print('Preparing WebView2, fonts and compatibility fixes...', flush=True)
-            hashes = configure(prefix, runtime, paths, log)
-            stop_server(runtime, env, log)
+            hashes = configure(wine, paths, log)
+            wine.stop_server(env, log)
             source = verified_webview(prefix,runtime)
             print('Finishing installation...', flush=True)
             pe_cache.prepare(source, pe_cache_dir(paths.cache, prefix))
@@ -282,8 +299,6 @@ def setup(paths, args):
             # installer copies are unnecessary after setup has finished.
             shutil.rmtree(inputs)
             activate(paths, prefix, runtime, hashes, args.runtime_sha256, config['powerbi']['version'])
-        finally:
-            stop_server(runtime, env, log)
         from .desktop import integrate
         integrate(paths, args.make_default)
         paths.maintenance.unlink(missing_ok=True)
@@ -311,20 +326,19 @@ def maintain(paths, args):
         print('WARNING: ' + args.command + ' modifies this installation in place; '
               'no snapshot or automatic rollback is available. Back up important files yourself. '
               'An interrupted or failed operation may require repair or reinstallation.', flush=True)
-        log, env = paths.state/'maintenance.log', wine_env(prefix)
+        wine = Prefix(prefix, runtime)
+        log, env = paths.state/'maintenance.log', wine.env()
         state = {'schema':1, 'command':args.command, 'prefix':str(prefix),
                  'runtime':str(runtime), 'status':'running'}
         atomic_json(paths.maintenance, state)
         paths.previous.unlink(missing_ok=True)
         try:
-            try:
+            with stopping_wine(wine, env, log):
                 init_env = dict(env, WINEDLLOVERRIDES='winemenubuilder.exe=d;mscoree,mshtml=')
-                run([runtime/'bin/wine', 'wineboot.exe', '-u'], env=init_env, log=log)
-                hashes = configure(prefix, runtime, paths, log)
-                stop_server(runtime, env, log)
+                run(wine.command('wineboot.exe', '-u'), env=init_env, log=log)
+                hashes = configure(wine, paths, log)
+                wine.stop_server(env, log)
                 pe_cache.prepare(verified_webview(prefix,runtime), old.pe_cache)
-            finally:
-                stop_server(runtime, env, log)
             version = old.desktop_version()
             activate(paths, prefix, runtime, hashes, runtime_sha, version)
         except (Exception, KeyboardInterrupt) as exc:

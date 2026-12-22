@@ -8,6 +8,7 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'src'))
 from pbi_linux import common, patches, text_pickers
+from pbi_linux.wine import Recording
 
 
 class TextPickerGuards(unittest.TestCase):
@@ -46,11 +47,11 @@ class TextPickerGuards(unittest.TestCase):
             picker.write_bytes(b'unsupported stylesheet')
             with patches.builds.override('2.158.1177.0', originals=originals), \
                     patch.object(patches.legacy_html, 'patch_ui', return_value=b'html'), \
-                    patch.object(patches.signin, 'patch_windows', return_value=b'email'), \
-                    patch.object(patches, 'run') as run:
+                    patch.object(patches.signin, 'patch_windows', return_value=b'email'):
+                wine = Recording(prefix, Path('/unused-runtime'))
                 with self.assertRaisesRegex(common.Error, 'Unsupported text picker document'):
-                    patches.install(prefix, Path('/unused-runtime'), prefix / 'log')
-                run.assert_not_called()
+                    patches.install(wine, prefix / 'log')
+                self.assertEqual(wine.calls, [])
             for name, sha in originals.items():
                 self.assertEqual(common.digest(app / name), sha)
             self.assertEqual(picker.read_bytes(), b'unsupported stylesheet')

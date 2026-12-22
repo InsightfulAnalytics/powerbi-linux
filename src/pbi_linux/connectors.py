@@ -9,8 +9,9 @@ import tempfile
 import zipfile
 from . import assets, coordination
 from .common import Error, atomic_json, check_digest, digest, read_json
+from .wine import BIN
 
-PROVIDERS = 'drive_c/Program Files/Microsoft Power BI Desktop/bin/ADO.NET Providers'
+PROVIDERS = BIN + '/ADO.NET Providers'
 STATE = 'powerbi-linux-connectors/mysql.json'
 
 

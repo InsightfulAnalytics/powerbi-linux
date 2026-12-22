@@ -135,19 +135,6 @@ def run(args, *, env=None, cwd=None, timeout=120, log=None, success_codes=(0,)):
     return getattr(result, 'stdout', '') or ''
 
 
-def wine_env(prefix):
-    # Fedora's unixODBC package supplies the versioned runtime library; an
-    # unversioned libodbc.so would unnecessarily require development headers.
-    env = dict(os.environ, WINEPREFIX=str(prefix), WINEDEBUG='-all',
-               WINEDLLOVERRIDES='winemenubuilder.exe=d;msxml3,msxml6,msxml6r=b', LIB_ODBC_DRIVER_MANAGER='libodbc.so.2')
-    for key in list(env):
-        if key.startswith(('PBI_', 'COMPlus_', 'APPDOMAIN_MANAGER_', 'WEBVIEW2_')):
-            env.pop(key, None)
-    for key in ('DISPLAY', 'XAUTHORITY', 'WINELOADER', 'WINESERVER', 'WINEDLLPATH', 'WINEARCH'):
-        env.pop(key, None)
-    return env
-
-
 def wine_processes(paths):
     """PIDs of Wine processes in any managed prefix, including launches outside our broker.
 

@@ -5,7 +5,8 @@ import re
 from pathlib import Path
 import shutil
 import xml.etree.ElementTree as ElementTree
-from .common import Error, check_digest, digest, run, wine_env
+from .common import Error, check_digest, digest
+from .wine import COMPILER, windows_path
 from . import autorecovery, builds, dialog_serializers, legacy_html, options_show, signin, text_pickers, tooltips
 
 def ui_patched_hash(version):
@@ -73,55 +74,50 @@ def build_native_dialog(helpers, wine, env, log, key):
     sources = Path(__file__).resolve().parents[1] / 'helpers'
     for name in ('PowerBISaveDialog.cs', 'PatchSavePrompt.cs', 'PatchStoreRating.cs'):
         shutil.copy2(sources / name, helpers / name)
-    compiler = r'C:\windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe'
-    run([wine, compiler, '/nologo', '/optimize+', '/target:library',
-         r'/out:unsigned\PowerBISaveDialog.dll', '/r:System.Windows.Forms.dll',
-         '/r:System.Drawing.dll', 'PowerBISaveDialog.cs'], env=env, cwd=helpers, log=log)
-    run([wine, compiler, '/nologo', '/optimize+', '/r:dnlib.dll', '/r:System.Core.dll',
-         '/out:PatchSavePrompt.exe', 'PatchSavePrompt.cs'], env=env, cwd=helpers, log=log)
-    run([wine, compiler, '/nologo', '/optimize+', '/r:dnlib.dll', '/r:System.Core.dll',
-         '/out:PatchStoreRating.exe', 'PatchStoreRating.cs'], env=env, cwd=helpers, log=log)
-    run([wine, helpers / 'PatchSavePrompt.exe', '--sign-dialog',
-         r'C:\powerbi-linux-setup\unsigned\PowerBISaveDialog.dll',
-         r'C:\powerbi-linux-setup\PowerBISaveDialog.dll',
-         'Z:' + str(key).replace('/', '\\')], env=env, log=log)
+    wine.run(COMPILER, '/nologo', '/optimize+', '/target:library',
+             r'/out:unsigned\PowerBISaveDialog.dll', '/r:System.Windows.Forms.dll',
+             '/r:System.Drawing.dll', 'PowerBISaveDialog.cs', env=env, cwd=helpers, log=log)
+    wine.run(COMPILER, '/nologo', '/optimize+', '/r:dnlib.dll', '/r:System.Core.dll',
+             '/out:PatchSavePrompt.exe', 'PatchSavePrompt.cs', env=env, cwd=helpers, log=log)
+    wine.run(COMPILER, '/nologo', '/optimize+', '/r:dnlib.dll', '/r:System.Core.dll',
+             '/out:PatchStoreRating.exe', 'PatchStoreRating.cs', env=env, cwd=helpers, log=log)
+    wine.run(helpers / 'PatchSavePrompt.exe', '--sign-dialog',
+             r'C:\powerbi-linux-setup\unsigned\PowerBISaveDialog.dll',
+             r'C:\powerbi-linux-setup\PowerBISaveDialog.dll',
+             windows_path(key), env=env, log=log)
 
 
-def build_cache_compatibility(helpers, bin_dir, wine, env, log, key):
+def build_cache_compatibility(helpers, wine, env, log, key):
     sources = Path(__file__).resolve().parents[1] / 'helpers'
     for name in ('PowerBICacheCompatibility.cs', 'PatchCacheCompatibility.cs'):
         shutil.copy2(sources / name, helpers / name)
-    compiler = r'C:\windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe'
-    win = lambda path: 'Z:' + str(path).replace('/', '\\')
     # Newtonsoft.Json is the pinned Desktop's existing local dependency; it is
     # not bundled in the RPM or replaced by this helper.
-    run([wine, compiler, '/nologo', '/optimize+', '/target:library',
-         '/r:' + win(bin_dir / 'Newtonsoft.Json.dll'),
-         r'/out:unsigned\PowerBICacheCompatibility.dll', 'PowerBICacheCompatibility.cs'],
-        env=env, cwd=helpers, log=log)
-    run([wine, compiler, '/nologo', '/optimize+', '/r:dnlib.dll', '/r:System.Core.dll',
-         '/out:PatchCacheCompatibility.exe', 'PatchCacheCompatibility.cs'],
-        env=env, cwd=helpers, log=log)
-    run([wine, helpers / 'PatchCacheCompatibility.exe', '--sign-helper',
-         win(helpers / 'unsigned' / CACHE_COMPAT), win(helpers / CACHE_COMPAT), win(key)],
-        env=env, log=log)
+    wine.run(COMPILER, '/nologo', '/optimize+', '/target:library',
+             '/r:' + windows_path(wine.bin / 'Newtonsoft.Json.dll'),
+             r'/out:unsigned\PowerBICacheCompatibility.dll', 'PowerBICacheCompatibility.cs',
+             env=env, cwd=helpers, log=log)
+    wine.run(COMPILER, '/nologo', '/optimize+', '/r:dnlib.dll', '/r:System.Core.dll',
+             '/out:PatchCacheCompatibility.exe', 'PatchCacheCompatibility.cs',
+             env=env, cwd=helpers, log=log)
+    wine.run(helpers / 'PatchCacheCompatibility.exe', '--sign-helper',
+             windows_path(helpers / 'unsigned' / CACHE_COMPAT), windows_path(helpers / CACHE_COMPAT),
+             windows_path(key), env=env, log=log)
 
 
 def build_window_frame(helpers, wine, env, log, key):
     sources = Path(__file__).resolve().parents[1] / 'helpers'
     for name in ('PowerBIWindowFrame.cs', 'PatchWindowFrame.cs'):
         shutil.copy2(sources / name, helpers / name)
-    compiler = r'C:\windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe'
-    win = lambda path: 'Z:' + str(path).replace('/', chr(92))
-    run([wine, compiler, '/nologo', '/optimize+', '/target:library',
-         '/r:System.Windows.Forms.dll', '/r:System.Drawing.dll',
-         r'/out:unsigned\PowerBIWindowFrame.dll', 'PowerBIWindowFrame.cs'],
-        env=env, cwd=helpers, log=log)
-    run([wine, compiler, '/nologo', '/optimize+', '/r:dnlib.dll',
-         '/out:PatchWindowFrame.exe', 'PatchWindowFrame.cs'], env=env, cwd=helpers, log=log)
-    run([wine, helpers / 'PatchWindowFrame.exe', '--sign-helper',
-         win(helpers / 'unsigned' / WINDOW_FRAME), win(helpers / WINDOW_FRAME), win(key)],
-        env=env, log=log)
+    wine.run(COMPILER, '/nologo', '/optimize+', '/target:library',
+             '/r:System.Windows.Forms.dll', '/r:System.Drawing.dll',
+             r'/out:unsigned\PowerBIWindowFrame.dll', 'PowerBIWindowFrame.cs',
+             env=env, cwd=helpers, log=log)
+    wine.run(COMPILER, '/nologo', '/optimize+', '/r:dnlib.dll',
+             '/out:PatchWindowFrame.exe', 'PatchWindowFrame.cs', env=env, cwd=helpers, log=log)
+    wine.run(helpers / 'PatchWindowFrame.exe', '--sign-helper',
+             windows_path(helpers / 'unsigned' / WINDOW_FRAME), windows_path(helpers / WINDOW_FRAME),
+             windows_path(key), env=env, log=log)
 
 
 def self_token(source):
@@ -153,9 +149,10 @@ def self_token(source):
     return bytes(data)
 
 
-def install(prefix, runtime, log):
-    bin_dir = prefix / 'drive_c/Program Files/Microsoft Power BI Desktop/bin'
-    wine, env = runtime / 'bin/wine', wine_env(prefix)
+def install(wine, log):
+    """Patch the Desktop of one prefix (a wine.Prefix); the patched files' hashes."""
+    prefix, runtime, bin_dir = wine.prefix, wine.runtime, wine.bin
+    env = wine.env()
     env['WINEDLLOVERRIDES'] = 'winemenubuilder.exe=d;msxml3,msxml6,msxml6r=b'
     backups = prefix / 'powerbi-linux-originals'
     backups.mkdir(exist_ok=True)
@@ -221,50 +218,44 @@ def install(prefix, runtime, log):
     key = helpers / 'stubs.snk'
     windows_input = helpers / 'Desktop-email-dialog-input.dll'
     if not key.exists():
-        run([wine, helpers / 'MakeKey.exe', r'C:\powerbi-linux-setup\stubs.snk'], env=env, log=log)
+        wine.run(helpers / 'MakeKey.exe', r'C:\powerbi-linux-setup\stubs.snk', env=env, log=log)
     try:
-        csc = r'C:\windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe'
         (helpers/'unsigned').mkdir(exist_ok=True)
-        run([wine, csc, '/nologo', '/target:library', r'/out:unsigned\WinRTStubs.dll',
-             'WinRTStubs.cs'], env=env, cwd=helpers, log=log)
+        wine.run(COMPILER, '/nologo', '/target:library', r'/out:unsigned\WinRTStubs.dll',
+                 'WinRTStubs.cs', env=env, cwd=helpers, log=log)
         # Native csc strong-name signing fails on Wine (CS1548/8013141e). dnlib
         # signs the same assembly with the locally generated key.
-        run([wine,helpers/'SignStubs.exe',r'C:\powerbi-linux-setup\unsigned\WinRTStubs.dll',
-             r'C:\powerbi-linux-setup\WinRTStubs.dll',r'C:\powerbi-linux-setup\stubs.snk'],env=env,log=log)
+        wine.run(helpers/'SignStubs.exe', r'C:\powerbi-linux-setup\unsigned\WinRTStubs.dll',
+                 r'C:\powerbi-linux-setup\WinRTStubs.dll', r'C:\powerbi-linux-setup\stubs.snk', env=env, log=log)
         build_native_dialog(helpers, wine, env, log, key)
-        build_cache_compatibility(helpers, bin_dir, wine, env, log, key)
+        build_cache_compatibility(helpers, wine, env, log, key)
         build_window_frame(helpers, wine, env, log, key)
         windows_input.write_bytes(patched_windows)
         for patcher, name in [('PatchShared.exe', 'Microsoft.PowerBI.Client.Shared.dll'),
                               ('PatchWinRT.exe', 'Microsoft.PowerBI.Client.Windows.dll')]:
             out = helpers / name
             source = windows_input if patcher == 'PatchWinRT.exe' else backups / name
-            args = [wine, helpers / patcher, 'Z:' + str(source).replace('/', '\\'),
-                    'Z:' + str(out).replace('/', '\\')]
+            args = [helpers / patcher, windows_path(source), windows_path(out)]
             if patcher == 'PatchWinRT.exe':
-                args.append('Z:' + str(key).replace('/', '\\'))
-            run(args, env=env, log=log)
+                args.append(windows_path(key))
+            wine.run(*args, env=env, log=log)
             if patcher == 'PatchWinRT.exe':
                 store_out = helpers / (name + '.store')
-                run([wine, helpers / 'PatchStoreRating.exe',
-                     *['Z:' + str(file).replace('/', '\\') for file in (out, store_out)]],
-                    env=env, log=log)
+                wine.run(helpers / 'PatchStoreRating.exe', *map(windows_path, (out, store_out)),
+                         env=env, log=log)
                 os.replace(store_out, out)
                 cache_out = helpers / (name + '.cache')
-                run([wine, helpers / 'PatchCacheCompatibility.exe',
-                     *['Z:' + str(file).replace('/', '\\') for file in (out, cache_out, helpers / CACHE_COMPAT)]],
-                    env=env, log=log)
+                wine.run(helpers / 'PatchCacheCompatibility.exe',
+                         *map(windows_path, (out, cache_out, helpers / CACHE_COMPAT)), env=env, log=log)
                 os.replace(cache_out, out)
                 frame_out = helpers / (name + '.frame')
-                run([wine, helpers / 'PatchWindowFrame.exe',
-                     *['Z:' + str(file).replace('/', chr(92)) for file in (out, frame_out, helpers / WINDOW_FRAME)]],
-                    env=env, log=log)
+                wine.run(helpers / 'PatchWindowFrame.exe',
+                         *map(windows_path, (out, frame_out, helpers / WINDOW_FRAME)), env=env, log=log)
                 os.replace(frame_out, out)
                 native_out = helpers / (name + '.native')
-                run([wine, helpers / 'PatchSavePrompt.exe',
-                     *['Z:' + str(file).replace('/', '\\') for file in (
-                         out, native_out, bin_dir / 'Microsoft.Mashup.Client.UI.dll', helpers / NATIVE_DIALOG)]],
-                    env=env, log=log)
+                wine.run(helpers / 'PatchSavePrompt.exe', *map(windows_path, (
+                    out, native_out, bin_dir / 'Microsoft.Mashup.Client.UI.dll', helpers / NATIVE_DIALOG)),
+                         env=env, log=log)
                 os.replace(native_out, out)
             os.replace(out, bin_dir / name)
         patched = self_token((backups / 'msmdsrv.exe').read_bytes())
@@ -277,8 +268,8 @@ def install(prefix, runtime, log):
         os.replace(out, bin_dir / name)
         for name in ('WinRTStubs.dll', 'PowerBIDiagnostics.dll', 'PowerBICompositionManager.dll', NATIVE_DIALOG, CACHE_COMPAT, WINDOW_FRAME):
             shutil.copy2(helpers / name, bin_dir / name)
-        run([wine, helpers/'EnableModernEditor.exe'], env=env, log=log)
-        signin.configure_browser(prefix, wine, env, helpers, log)
+        wine.run(helpers/'EnableModernEditor.exe', env=env, log=log)
+        signin.configure_browser(wine, env, helpers, log)
         out = bin_dir / (picker_name + '.new')
         out.write_bytes(patched_picker)
         os.replace(out, bin_dir / picker_name)

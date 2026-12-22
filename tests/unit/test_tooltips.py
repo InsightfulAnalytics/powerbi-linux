@@ -8,6 +8,7 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'src'))
 from pbi_linux import common, patches, text_pickers, tooltips
+from pbi_linux.wine import Recording
 
 
 class TooltipGuards(unittest.TestCase):
@@ -59,11 +60,11 @@ class TooltipGuards(unittest.TestCase):
             with patches.builds.override('2.158.1177.0', originals=originals), \
                     patch.object(patches.legacy_html, 'patch_ui', return_value=b'html'), \
                     patch.object(patches.signin, 'patch_windows', return_value=b'email'), \
-                    patch.object(text_pickers, 'patch_document', return_value=b'unsupported tooltip input'), \
-                    patch.object(patches, 'run') as run:
+                    patch.object(text_pickers, 'patch_document', return_value=b'unsupported tooltip input'):
+                wine = Recording(prefix, prefix/'runtime')
                 with self.assertRaisesRegex(common.Error, 'Unsupported tooltip document'):
-                    patches.install(prefix, prefix/'runtime', prefix/'log')
-                run.assert_not_called()
+                    patches.install(wine, prefix/'log')
+                self.assertEqual(wine.calls, [])
             for name, expected in originals.items():
                 self.assertEqual(common.digest(app/name), expected)
             self.assertEqual(picker.read_bytes(), b'synthetic original document')

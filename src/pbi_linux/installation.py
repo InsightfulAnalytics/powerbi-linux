@@ -4,7 +4,7 @@
 Installation.load is the only reader of active.json; provision.activate writes
 it. The record checks that its profile and runtime lie inside the managed data
 directory and derives what callers used to rebuild from the raw file: the
-Desktop bin folder, the PE section cache and the Desktop version.
+Wine prefix, the Desktop bin folder, the PE section cache and the Desktop version.
 """
 from dataclasses import dataclass
 from pathlib import Path
@@ -13,8 +13,7 @@ from typing import Mapping, Optional
 
 from . import builds
 from .common import Error, check_digest, read_json
-
-BIN = 'drive_c/Program Files/Microsoft Power BI Desktop/bin'
+from .wine import BIN, Prefix  # BIN re-exported for tools and tests
 
 
 def pe_cache_dir(cache, prefix):
@@ -63,8 +62,12 @@ class Installation:
             raise Error('Cannot read metadata: ' + str(paths.active)) from None
 
     @property
+    def wine(self):
+        return Prefix(self.prefix, self.runtime)
+
+    @property
     def bin(self):
-        return self.prefix / BIN
+        return self.wine.bin
 
     @property
     def pe_cache(self):

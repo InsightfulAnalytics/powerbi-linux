@@ -8,6 +8,7 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'src'))
 from pbi_linux import common, patches, signin
+from pbi_linux.wine import Recording
 
 
 class SignInTests(unittest.TestCase):
@@ -37,7 +38,7 @@ class SignInTests(unittest.TestCase):
             with patches.builds.override('2.158.1177.0', originals=originals), \
                     patch.object(patches.legacy_html, 'patch_ui', return_value=b'html-patch'):
                 with self.assertRaisesRegex(common.Error, 'Unsupported Desktop assembly'):
-                    patches.install(prefix, Path('/runtime'), prefix / 'log')
+                    patches.install(Recording(prefix, Path('/runtime')), prefix / 'log')
             for name, sha in originals.items():
                 self.assertEqual(common.digest(app / name), sha)
             self.assertEqual(list((prefix / 'powerbi-linux-originals').iterdir()), [])
