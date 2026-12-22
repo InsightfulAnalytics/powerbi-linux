@@ -37,12 +37,13 @@ class BrokerTests(unittest.TestCase):
         (self.prefix / 'drive_c/Program Files/Microsoft Power BI Desktop/bin').mkdir(parents=True)
         self.report = root / 'My report & ü.pbix'
         self.report.write_bytes(b'report')
-        self.desktops, self.wineserver, self.commands, self.desktop_env = [], [], [], []
+        self.desktops, self.wineserver, self.commands, self.desktop_env, self.desktop_args = [], [], [], [], []
         self.offset = 0.0
 
     def run_broker(self, client, diagnostics=False):
         def popen(args, **kwargs):
             self.desktop_env.append(kwargs.get('env') or {})
+            self.desktop_args.append((args, kwargs.get('cwd')))
             process = subprocess.Popen(['sleep', '60'], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
             self.desktops.append(process)
             return process
@@ -108,6 +109,20 @@ class BrokerTests(unittest.TestCase):
         self.assertEqual(wineserver_before_end, [])
         self.assertTrue(last['ok'])
         self.assertIn('wineserver', self.wineserver)
+
+    def test_session_wine_commands_are_unchanged(self):
+        def client():
+            return launch.request(self.paths, str(self.report))
+        self.assertTrue(self.run_broker(client)['ok'])
+        runtime = str(self.paths.data / 'runtimes/test')
+        self.assertEqual(self.commands, [
+            [runtime + '/bin/wine', 'reg.exe', 'add',
+             'HKLM\\Software\\Policies\\Microsoft\\Edge\\WebView2\\AdditionalBrowserArguments',
+             '/v', 'PBIDesktop.exe', '/t', 'REG_SZ', '/d', '', '/f'],
+            [runtime + '/bin/winepath', '-w', str(self.report)]])
+        self.assertEqual(self.desktop_args, [([runtime + '/bin/wine', 'PBIDesktop.exe', 'Z:\\report.pbix'],
+                                              self.prefix / 'drive_c/Program Files/Microsoft Power BI Desktop/bin')])
+        self.assertEqual(self.wineserver, ['wineserver', 'wineserver'])
 
     def test_the_session_lock_is_held_while_the_broker_runs(self):
         def client():

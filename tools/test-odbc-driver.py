@@ -10,7 +10,8 @@ import sys
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'src'))
 from pbi_linux import coordination, provision
-from pbi_linux.common import Error, Paths, atomic_json, wine_env
+from pbi_linux.common import Error, Paths, atomic_json
+from pbi_linux.wine import COMPILER, maintenance_env, windows_path
 
 
 def main():
@@ -26,15 +27,15 @@ def main():
         with coordination.maintenance(paths):
             installed = provision.active(paths)
             output.mkdir(parents=True, mode=0o700, exist_ok=False)
-            env, wine = wine_env(installed.prefix), str(installed.runtime / 'bin/wine')
-            win = lambda p: 'Z:' + str(p.resolve()).replace('/', '\\')
+            env, wine = maintenance_env(installed.prefix), str(installed.runtime / 'bin/wine')
+            win = lambda p: windows_path(p.resolve())
             exe = output / 'OdbcDriverProbe.exe'
             result = {'passed': False, 'network_attempted': False, 'driver': args.driver,
                       'runtime_sha256': installed.runtime_sha256,
                       'dsn_checked': args.dsn is not None, 'report_modified': False}
             try:
                 commands = [
-                    ('compile', [r'C:\windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe',
+                    ('compile', [COMPILER,
                                  '/nologo', '/optimize+', '/out:' + win(exe),
                                  win(ROOT / 'tests/e2e/odbc-driver.cs')]),
                     ('probe', [win(exe), args.driver] + ([args.dsn] if args.dsn else [])),

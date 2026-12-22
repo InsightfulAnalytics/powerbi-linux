@@ -10,8 +10,9 @@ import sys
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'src'))
 from pbi_linux import assets
-from pbi_linux.common import Paths, wine_env, digest
+from pbi_linux.common import Paths, digest
 from pbi_linux.installation import Installation
+from pbi_linux.wine import COMPILER, maintenance_env, windows_path
 
 
 def main():
@@ -25,15 +26,15 @@ def main():
     target = a.assembly_dir.resolve() if a.assembly_dir else app
     output = ROOT / '.local/store-rating' / datetime.datetime.now().strftime('%Y%m%d-%H%M%S-%f')
     output.mkdir(parents=True, mode=0o700)
-    win = lambda p: 'Z:' + str(p).replace('/', chr(92))
+    win = windows_path
     exe = output / 'RatingProbe.exe'
-    env = wine_env(installed.prefix)
+    env = maintenance_env(installed.prefix)
     result = {'passed': False, 'scope': 'Offline Store rating entrypoint with null dependencies',
               'publication_tested': False, 'report_modified': False,
               'assembly_sha256': digest(target / 'Microsoft.PowerBI.Client.Windows.dll')}
     try:
         for label, args in [
-            ('compile', [r'C:\windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe',
+            ('compile', [COMPILER,
                          '/nologo', '/out:' + win(exe), win(ROOT / 'tests/e2e/store-rating-probe.cs')]),
             ('probe', [win(exe), win(target), win(app)]),
         ]:

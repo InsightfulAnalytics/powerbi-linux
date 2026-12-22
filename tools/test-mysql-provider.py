@@ -10,9 +10,10 @@ import sys
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'src'))
-from pbi_linux.common import Paths, wine_env
+from pbi_linux.common import Paths
 from pbi_linux.installation import Installation
 from pbi_linux import connectors
+from pbi_linux.wine import COMPILER, maintenance_env, windows_path
 
 
 def main():
@@ -27,11 +28,11 @@ def main():
         raise RuntimeError('Install the managed MySQL recipe before running this test')
     out = ROOT / '.local/mysql-provider' / datetime.datetime.now().strftime('%Y%m%d-%H%M%S-%f')
     out.mkdir(parents=True, mode=0o700)
-    wine, env = runtime / 'bin/wine', wine_env(prefix)
-    win = lambda p: 'Z:' + str(p).replace('/', '\\')
+    wine, env = runtime / 'bin/wine', maintenance_env(prefix)
+    win = windows_path
     helper = out / 'MySqlProviderProbe.exe'
     provider = prefix / connectors.PROVIDERS
-    commands = [('compile', [r'C:\windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe',
+    commands = [('compile', [COMPILER,
                              '/nologo', '/r:System.Data.dll', '/r:System.Xml.dll',
                              '/out:' + win(helper), win(ROOT / 'tests/e2e/mysql-provider-probe.cs')])]
     command = [helper, win(provider / 'MySql'), win(provider / 'MySql.config')]

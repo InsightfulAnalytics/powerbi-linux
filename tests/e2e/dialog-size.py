@@ -25,8 +25,9 @@ import urllib.request
 
 ROOT=Path(__file__).resolve().parents[2]
 sys.path.insert(0,str(ROOT/'src'))
-from pbi_linux.common import Paths, Error, wine_env
+from pbi_linux.common import Paths, Error
 from pbi_linux.provision import active
+from pbi_linux.wine import maintenance_env
 
 TRIGGER='''(() => { window.chrome.webview.postMessage({objectId: "BrowserInternalContext", method: "OnError",
   promiseHandle: 900000 + (Date.now() % 90000), args: ["dialog size test " + Date.now(), "at test (test:1:1)"]}); return true; })()'''
@@ -51,7 +52,7 @@ def main():
     installed=active(Paths())
     prefix,runtime=installed.prefix,installed.runtime
     # The installation's own Wine: a shell's WINESERVER or WINELOADER is dropped.
-    env=dict(wine_env(prefix),WINEDEBUG='-all')
+    env=dict(maintenance_env(prefix),WINEDEBUG='-all')
     def page():
         for file in (prefix/'drive_c/users').glob('*/AppData/Local/Microsoft/Power BI Desktop/**/DevToolsActivePort'):
             try:

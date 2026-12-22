@@ -13,7 +13,8 @@ import sys
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'src'))
 from pbi_linux import assets, coordination, provision
-from pbi_linux.common import Error, Paths, atomic_json, check_digest, digest, read_json, wine_env
+from pbi_linux.common import Error, Paths, atomic_json, check_digest, digest, read_json
+from pbi_linux.wine import COMPILER, maintenance_env, windows_path
 
 RECIPE = ROOT / 'connectors/redshift/experiment.json'
 DEFINITION = RECIPE.with_name('PRIVATE_ODBC32.def')
@@ -99,15 +100,15 @@ def probe(output, baseline, candidate):
         for name, sha in recipe['bundled_driver_sha256'].items():
             check_digest(app / 'ODBC Drivers' / name, sha)
         output.mkdir(parents=True, mode=0o700, exist_ok=False)
-        wine, env = runtime / 'bin/wine', wine_env(prefix)
-        win = lambda p: 'Z:' + str(p.resolve()).replace('/', '\\')
+        wine, env = runtime / 'bin/wine', maintenance_env(prefix)
+        win = lambda p: windows_path(p.resolve())
         exe = output / 'OdbcEnvironmentProbe.exe'
         results = {'passed': False, 'network_attempted': False,
                    'runtime_sha256': installed.runtime_sha256,
                    'candidate_sha256': digest(dll), 'report_modified': False}
         try:
             commands = [
-                ('compile', [r'C:\windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe',
+                ('compile', [COMPILER,
                              '/nologo', '/optimize+', '/out:' + win(exe),
                              win(ROOT / 'tests/e2e/odbc-environment.cs')]),
                 ('baseline', [win(exe), win(app), win(baseline), 'env-failure']),

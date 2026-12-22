@@ -7,6 +7,7 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'src'))
 from pbi_linux import common, legacy_html, patches
+from pbi_linux.wine import Recording
 
 
 def registry_text(values):
@@ -61,7 +62,7 @@ class LegacyHtmlTests(unittest.TestCase):
             originals[name] = hashlib.sha256(data).hexdigest()
         with patches.builds.override('2.158.1177.0', originals=originals):
             with self.assertRaisesRegex(common.Error, 'Unsupported legacy HTML assembly'):
-                patches.install(self.prefix, Path('/runtime'), self.prefix / 'log')
+                patches.install(Recording(self.prefix, Path('/runtime')), self.prefix / 'log')
         for name, expected in originals.items():
             self.assertEqual(common.digest(app / name), expected)
         self.assertEqual(list((self.prefix / 'powerbi-linux-originals').iterdir()), [])
@@ -83,9 +84,13 @@ class LegacyHtmlTests(unittest.TestCase):
     def test_successful_regsvr_with_wrong_handler_is_rejected(self):
         # A successful DLL registration is insufficient if the effective HKCR
         # entry remains broken or a user override masks the system value.
-        with patch.object(legacy_html, 'run', return_value='CLSID REG_SZ {wrong}'):
-            with self.assertRaisesRegex(common.Error, 'Legacy HTML registration failed'):
-                legacy_html.register(self.prefix, Path('/runtime'), self.prefix / 'log')
+        wine = Recording(self.prefix, Path('/runtime'), respond=lambda argv, **options: 'CLSID REG_SZ {wrong}')
+        with self.assertRaisesRegex(common.Error, 'Legacy HTML registration failed'):
+            legacy_html.register(wine, self.prefix / 'log')
+        # Both regsvr32 registrations ran before the first live registry read.
+        self.assertEqual([argv[1:3] for argv in wine.commands()],
+                         [[r'C:\windows\system32\regsvr32.exe', '/s'], [r'C:\windows\syswow64\regsvr32.exe', '/s'],
+                          ['reg.exe', 'query']])
 
     def scroll_fixture(self, padding):
         """A stand-in assembly: the source list resource at its 2.159.1231.0 location."""

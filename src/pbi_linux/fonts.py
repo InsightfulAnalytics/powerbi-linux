@@ -26,9 +26,10 @@ import subprocess
 from pathlib import Path
 
 from .common import Error, atomic_json
+from .wine import BIN
 
 WEBVIEW_PREFERENCES = Path('AppData/Local/Microsoft/Power BI Desktop/WebView2/EBWebView/Default/Preferences')
-BUNDLE = Path('drive_c/Program Files/Microsoft Power BI Desktop/bin/WebView2Resources/minerva/fonts')
+BUNDLE = Path(BIN) / 'WebView2Resources/minerva/fonts'
 FONTS = Path('drive_c/windows/Fonts')
 FONTS_KEY = r'HKLM\Software\Microsoft\Windows NT\CurrentVersion\Fonts'
 

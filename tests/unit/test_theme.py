@@ -11,6 +11,7 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'src'))
 from pbi_linux import common, theme
+from pbi_linux.wine import Prefix
 
 
 class ThemeTests(unittest.TestCase):
@@ -32,7 +33,7 @@ class ThemeTests(unittest.TestCase):
         self.addCleanup(self.temp.cleanup)
         root = Path(self.temp.name)
         self.paths = SimpleNamespace(state=root, session=root)
-        self.bridge = theme.ThemeSync(self.paths, root / 'runtime',
+        self.bridge = theme.ThemeSync(self.paths, Prefix(root / 'prefix', root / 'runtime'),
             {'WINEPREFIX': str(root / 'prefix'), 'APPDOMAIN_MANAGER_ASM': 'manager',
              'APPDOMAIN_MANAGER_TYPE': 'CompositionManager'})
         self.addCleanup(self.bridge.close)

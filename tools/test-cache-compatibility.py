@@ -11,8 +11,9 @@ import sys
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'src'))
 from pbi_linux import assets
-from pbi_linux.common import Paths, wine_env, digest
+from pbi_linux.common import Paths, digest
 from pbi_linux.installation import Installation
+from pbi_linux.wine import COMPILER, maintenance_env, windows_path
 
 
 def main():
@@ -28,19 +29,19 @@ def main():
     output.mkdir(parents=True, mode=0o700)
     copied = output/'PowerBICacheCompatibility.dll'
     shutil.copy2(helper, copied)
-    win = lambda f: 'Z:' + str(f).replace('/', chr(92))
+    win = windows_path
     exe = output/'CacheCompatibilityProbe.exe'
     result = {'passed': False, 'scope': 'Own JSON strings and fake culture objects',
               'report_modified': False, 'model_restore_certified': False,
               'helper_sha256': digest(copied)}
     try:
         for label, command in [
-            ('compile', [r'C:\windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe', '/nologo',
+            ('compile', [COMPILER, '/nologo',
                          '/r:' + win(copied), '/out:' + win(exe),
                          win(ROOT/'tests/e2e/cache-compatibility-probe.cs')]),
             ('probe', [win(exe), win(app)]),
         ]:
-            r = subprocess.run([str(runtime/'bin/wine'), *command], env=wine_env(prefix),
+            r = subprocess.run([str(runtime/'bin/wine'), *command], env=maintenance_env(prefix),
                                capture_output=True, text=True, timeout=35)
             (output/(label+'.log')).write_text(r.stdout+r.stderr)
             if r.returncode:

@@ -3,7 +3,7 @@
 from pathlib import Path
 import hashlib
 import re
-from .common import Error, run, wine_env
+from .common import Error
 from . import options_layout
 
 
@@ -381,20 +381,19 @@ def patch_source_list(source):
     return _complete(source, _patch_source_list_base)
 
 
-def register(prefix, runtime, log):
+def register(wine, log):
+    """Register Wine's mshtml in a prefix (a wine.Prefix) and confirm it in the live registry."""
     # wineboot deliberately disables mshtml during .NET bootstrap. Its COM
     # classes can exist while its INF protocol/MIME registrations are missing.
     # Register both installed Wine implementations, never a downloaded IE DLL.
-    env = wine_env(prefix)
+    env = wine.env()
     env['WINEDLLOVERRIDES'] += ';mshtml=b'
-    wine = Path(runtime) / 'bin/wine'
     for directory in ('system32', 'syswow64'):
-        run([wine, 'C:\\windows\\' + directory + '\\regsvr32.exe', '/s',
-             'C:\\windows\\' + directory + '\\mshtml.dll'], env=env, log=log)
+        wine.run('C:\\windows\\' + directory + '\\regsvr32.exe', '/s',
+                 'C:\\windows\\' + directory + '\\mshtml.dll', env=env, log=log)
     # Read the live registry: Wine may not have flushed its text files yet.
     for key, expected in REGISTRATIONS.items():
-        output = run([wine, 'reg.exe', 'query', 'HKCR\\' + key, '/v', 'CLSID'],
-                     env=env)
+        output = wine.reg_query(env, 'HKCR\\' + key, 'CLSID')
         if not re.search(r'\bCLSID\s+REG_SZ\s+' + re.escape(expected) + r'\s*$',
                          output, re.IGNORECASE | re.MULTILINE):
             raise Error('Legacy HTML registration failed: ' + key)

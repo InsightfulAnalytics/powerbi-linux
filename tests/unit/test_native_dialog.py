@@ -7,6 +7,7 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'src'))
 from pbi_linux import common, patches
+from pbi_linux.wine import Recording
 
 
 class NativeDialogProvisionTests(unittest.TestCase):
@@ -47,10 +48,9 @@ class NativeDialogProvisionTests(unittest.TestCase):
         with patch.object(patches.legacy_html, 'patch_ui', return_value=b'html-patch'), \
                 patch.object(patches.signin, 'patch_windows', return_value=b'email-patch'), \
                 patch.object(patches.text_pickers, 'patch_document', return_value=b'picker-patch'), \
-                patch.object(patches.tooltips, 'patch_document', return_value=b'tooltip-patch'), \
-                patch.object(patches, 'run', side_effect=run):
+                patch.object(patches.tooltips, 'patch_document', return_value=b'tooltip-patch'):
             with self.assertRaises(common.Error):
-                patches.install(self.prefix, self.runtime, self.root / 'log')
+                patches.install(Recording(self.prefix, self.runtime, respond=run), self.root / 'log')
         self.assertFalse((self.helpers / 'stubs.snk').exists())
         self.assertFalse((self.bin / patches.NATIVE_DIALOG).exists())
         for name, data in self.originals.items():

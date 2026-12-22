@@ -5,6 +5,7 @@ import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'src'))
 from pbi_linux import common, patches, provision
+from pbi_linux.wine import Recording
 
 CONFIG = (b'<?xml version="1.0" encoding="utf-8"?>\r\n<configuration>\r\n'
           b'  <startup useLegacyV2RuntimeActivationPolicy="true">\r\n'
@@ -92,9 +93,8 @@ class DesktopConfigChecksumTests(unittest.TestCase):
               patch.object(patches.tooltips, 'patch_document', return_value=b'tooltips'),
               patch.object(patches, 'build_native_dialog'), patch.object(patches, 'build_cache_compatibility'),
               patch.object(patches, 'build_window_frame'), patch.object(patches.signin, 'configure_browser'),
-              patch.object(patches, 'self_token', return_value=b'server'),
-              patch.object(patches, 'run', side_effect=self.run_tool)):
-            results = patches.install(prefix, prefix / 'runtime', prefix / 'setup.log')
+              patch.object(patches, 'self_token', return_value=b'server')):
+            results = patches.install(Recording(prefix, prefix / 'runtime', respond=self.run_tool), prefix / 'setup.log')
         return prefix, app, results
 
     @staticmethod

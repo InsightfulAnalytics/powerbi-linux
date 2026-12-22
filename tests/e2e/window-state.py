@@ -25,8 +25,9 @@ import time
 
 ROOT=Path(__file__).resolve().parents[2]
 sys.path.insert(0,str(ROOT/'src'))
-from pbi_linux.common import Paths, Error, wine_env
+from pbi_linux.common import Paths, Error
 from pbi_linux.provision import active
+from pbi_linux.wine import maintenance_env
 
 TITLE='pbi-window-state-probe'
 HELPER='pbi-window-state-helper'
@@ -116,7 +117,7 @@ def main():
     installed=active(Paths())
     wine=installed.runtime/'bin/wine'
     # The installation's own Wine: a shell's WINESERVER or WINELOADER is dropped.
-    env=dict(wine_env(installed.prefix),WINEDEBUG='-all')
+    env=dict(maintenance_env(installed.prefix),WINEDEBUG='-all')
     failures=[]
 
     probe=Probe(wine,exe,env,['maximized','12','after-fixed'])

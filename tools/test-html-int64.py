@@ -11,8 +11,9 @@ import sys
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'src'))
 from pbi_linux import assets
-from pbi_linux.common import Paths, wine_env
+from pbi_linux.common import Paths
 from pbi_linux.installation import Installation
+from pbi_linux.wine import COMPILER, maintenance_env, windows_path
 
 
 def main():
@@ -25,14 +26,14 @@ def main():
     output = ROOT / '.local/html-int64' / datetime.datetime.now().strftime('%Y%m%d-%H%M%S-%f')
     output.mkdir(parents=True, mode=0o700)
     executable, report = output / 'HtmlInt64Probe.exe', output / 'values.log'
-    win = lambda p: 'Z:' + str(p).replace('/', chr(92))
-    env = wine_env(installed.prefix)
+    win = windows_path
+    env = maintenance_env(installed.prefix)
     result = {'passed': False, 'runtime_version': manifest['version'],
               'scope': 'Own offline IE11 document: Int32/Double controls, signed Int64 positive/negative, 2^40 and maximum safe JS integer',
               'settings_modified': False, 'desktop_dialog_certified': False}
     try:
         commands = [
-            ('compile', [r'C:\windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe',
+            ('compile', [COMPILER,
                          '/nologo', '/platform:x64', '/r:System.Windows.Forms.dll',
                          '/r:System.Drawing.dll', '/out:' + win(executable),
                          win(ROOT / 'tests/e2e/html-int64-probe.cs')], 35),

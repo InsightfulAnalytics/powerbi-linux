@@ -23,6 +23,7 @@ sys.path.insert(0,str(ROOT/'src'))
 from pbi_linux.common import Paths, Error
 from pbi_linux.provision import active
 from pbi_linux.launch import UNIT
+from pbi_linux.wine import windows_path
 import argparse, contextlib, urllib.request
 from types import SimpleNamespace
 from websocket import create_connection
@@ -43,7 +44,7 @@ if a.save_report:
  a.save_report.parent.mkdir(parents=True,exist_ok=True)
 paths=Paths();installation=active(paths)
 prefix,runtime=installation.prefix,installation.runtime
-csv_path='Z:'+str(a.csv.resolve()).replace('/','\\')
+csv_path=windows_path(a.csv.resolve())
 table=a.csv.stem
 out=a.output.resolve();out.mkdir(parents=True,exist_ok=False)
 captures=paths.state/'diagnostic-captures'
@@ -297,7 +298,7 @@ def save_report(destination):
     edit,button=control('Edit'),control('Button','Save')
     if not edit or not button:
         raise RuntimeError('Native Save controls unavailable')
-    target='Z:'+str(destination).replace('/','\\')
+    target=windows_path(destination)
     typed=d.run(probe+['text',edit,target],8,probe_env)
     if typed.returncode or 'TEXT 1' not in typed.stdout:
         raise RuntimeError('Native Save filename could not be set')
