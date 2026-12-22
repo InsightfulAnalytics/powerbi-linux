@@ -62,7 +62,7 @@ class DoctorResourceTests(unittest.TestCase):
         self.bin = self.prefix / BIN
         (self.bin / 'WebView2Resources/minerva').mkdir(parents=True)
 
-    def install(self, options_filler=b'patched', unreadable=()):
+    def install(self, options_filler=b'patched', unreadable=(), version='2.160.1151.0'):
         """Write the patched files, record them and return the pinned resource hashes."""
         signin_bytes, signin_sha = region(SIGNIN)
         recovery_bytes, recovery_sha = region(RECOVERY)
@@ -87,7 +87,7 @@ class DoctorResourceTests(unittest.TestCase):
                 recorded[name] = common.digest(self.bin / name)
         common.atomic_json(self.paths.active, {'schema': 1, 'prefix': str(self.prefix), 'runtime': str(self.runtime),
                                                'patches': recorded, 'runtime_sha256': 'a' * 64,
-                                               'powerbi_version': '2.160.1151.0'})
+                                               'powerbi_version': version})
         return (signin_sha, recovery_sha, floating_sha, dropform_sha, options_sha), recorded
 
     def doctor(self, hashes, recorded):
@@ -123,6 +123,15 @@ class DoctorResourceTests(unittest.TestCase):
             ('text-pickers', True, 'In-page font and size selectors are present'),
             ('tooltips', True, 'In-page HTML/SVG title tooltips are present; rich data tooltips retain original handlers'),
         ])
+
+    def test_a_build_without_verified_dialogs_reports_only_the_sign_in_dialog(self):
+        from pbi_linux import builds
+        version = next(v for v, build in builds.BUILDS.items() if not build.dialogs_verified)
+        names = [name for name, ok, detail in self.doctor(*self.install(version=version))]
+        self.assertNotIn('dialog-serializers', names)
+        self.assertNotIn('options-dialog', names)
+        self.assertNotIn('auto-recovery-dialog', names)
+        self.assertLess(names.index('sign-in-dialog'), names.index('cache-restore'))
 
     def test_one_resource_not_patched(self):
         checks = dict((name, (ok, detail)) for name, ok, detail in self.doctor(*self.install(b'original')))

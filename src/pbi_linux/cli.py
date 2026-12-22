@@ -19,7 +19,7 @@ class ResourceCheck(NamedTuple):
     applied: Callable[[bytes], bool]
     ok: str
     failed: str
-    verified: bool  # only on builds whose dialogs were verified (Build.dialogs_verified)
+    dialogs_only: bool  # only on builds whose dialogs were verified (Build.dialogs_verified)
 
 
 # In report order: the check every build gets comes before the cache and frame checks.
@@ -119,9 +119,9 @@ def doctor(paths):
                 if isinstance(files[name], OSError):
                     raise files[name]
                 return files[name]
-            def check_resources(verified):
+            def check_resources(dialogs_only):
                 for check in RESOURCE_CHECKS:
-                    if check.verified == verified:
+                    if check.dialogs_only == dialogs_only:
                         try:
                             applied = check.applied(read(check.file))
                             add(check.name, applied, check.ok if applied else check.failed)
