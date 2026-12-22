@@ -4,6 +4,19 @@
 
 ### Unreleased — product repository and upstream review
 
+- Make maintenance and `doctor` hold up when something is damaged. `update`
+  with the same archive now replaces a damaged runtime directory instead of
+  failing on it every time, and `repair` verifies the runtime it reuses before
+  changing the profile and names `update` as the fix. A failure to refresh the
+  menu entry or file associations is a warning after maintenance, not a failed
+  maintenance that blocks every launch. `doctor` reports a missing or silent
+  systemd user manager instead of crashing, and keeps the `cache-restore`,
+  `window-frame` and `desktop-instances` check names when it cannot read the
+  Desktop assembly. Checksums given on the command line accept upper case.
+  `uninstall --purge` also deletes logs and the maintenance marker. `stop`
+  recognises a busy maintenance lock by its type instead of its message, and
+  a resumed setup no longer hashes the installer copies twice more.
+
 - Accept the exact Power BI Desktop 2.161.732.0 (December 2026) installer as a
   local input. All four recipe files changed; the existing corrections port
   with a -1193 byte legacy HTML shift, three moved tokens in the native Options

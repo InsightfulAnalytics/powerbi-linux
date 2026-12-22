@@ -10,7 +10,7 @@ import socket
 import subprocess
 import sys
 import time
-from .common import Error, Paths, busy, installation_token, check_digest, read_json, run, wine_processes
+from .common import Error, LockBusy, Paths, busy, installation_token, check_digest, read_json, run, wine_processes
 from .provision import active, BIN, settings, verified_webview
 from .theme import ThemeSync
 from . import patches, pe_cache, resources, platforms
@@ -158,7 +158,6 @@ def stop(paths):
     A session start holds the maintenance lock for at most LAUNCH_WAIT, so stop
     waits for it instead of refusing; a repair or update is never interrupted.
     """
-    busy = 'Another maintenance operation is running'
     waited_for_start = False
     for wait in (5, LAUNCH_WAIT):
         if wait == LAUNCH_WAIT:
@@ -171,9 +170,8 @@ def stop(paths):
             with paths.lock('maintenance', wait=wait):
                 _stop(paths)
             return
-        except Error as exc:
-            if str(exc) != busy:
-                raise
+        except LockBusy:
+            pass
     if waited_for_start:
         raise Error('Power BI is still starting or another operation took over; '
                     'run pbi-linux stop again in a moment')
