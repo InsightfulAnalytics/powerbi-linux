@@ -49,14 +49,14 @@ class TooltipGuards(unittest.TestCase):
             app = prefix / 'drive_c/Program Files/Microsoft Power BI Desktop/bin'
             app.mkdir(parents=True)
             originals = {}
-            for name in patches.ORIGINALS:
+            for name in patches.builds.FILES:
                 file = app / name
                 file.write_bytes(('synthetic ' + name).encode())
                 originals[name] = common.digest(file)
             picker = app / text_pickers.DOCUMENT
             picker.parent.mkdir(parents=True)
             picker.write_bytes(b'synthetic original document')
-            with patch.object(patches, 'ORIGINALS', originals), \
+            with patches.builds.override('2.158.1177.0', originals=originals), \
                     patch.object(patches.legacy_html, 'patch_ui', return_value=b'html'), \
                     patch.object(patches.signin, 'patch_windows', return_value=b'email'), \
                     patch.object(text_pickers, 'patch_document', return_value=b'unsupported tooltip input'), \

@@ -7,8 +7,8 @@ from pathlib import Path
 import shutil
 import subprocess
 import sys
-from . import __version__, assets, autorecovery, dialog_serializers, options_show, launch, provision, desktop, resources, legacy_html, signin, connectors, patches, text_pickers, tooltips, onboarding, platforms
-from .common import Error, Paths, busy, read_json, check_digest, atomic_json, digest
+from . import __version__, assets, autorecovery, builds, dialog_serializers, options_show, launch, provision, desktop, resources, legacy_html, signin, connectors, patches, text_pickers, tooltips, onboarding, platforms
+from .common import Error, Paths, busy, read_json, check_digest, checksum, atomic_json, digest
 
 
 def doctor(paths):
@@ -32,16 +32,20 @@ def doctor(paths):
             add(library,True,'Host library is available')
         except OSError:
             add(library,False,'Install the project package with DNF, APT or pacman to resolve dependencies')
-    bus = subprocess.run(['systemctl','--user','show-environment'], capture_output=True, timeout=5)
-    add('user-service-manager', bus.returncode == 0, 'A working systemd user session is required')
+    try:
+        bus = subprocess.run(['systemctl','--user','show-environment'], capture_output=True, timeout=5).returncode == 0
+    except (OSError, subprocess.SubprocessError):
+        bus = False  # No systemctl, or a user manager that does not answer.
+    add('user-service-manager', bus, 'A working systemd user session is required')
     add('installation', paths.active.exists(), 'Run setup to create a managed installation')
     if paths.active.exists():
         try:
             installed = provision.active(paths)
             manifest = assets.verify_runtime(installed['runtime'])
             components = {'runtime': manifest.get('version', 'unknown'),
-                          'powerbi': installed.get('powerbi_version', manifest.get('sources', {}).get('powerbi', {}).get('version', 'unknown'))}
+                          'powerbi': provision.desktop_version(installed, installed['runtime'])}
             provision.require_recipe(installed, installed['runtime'])
+            build = builds.get(components['powerbi'])
             for name in ('wine','dxvk'):
                 components[name] = manifest.get('sources',{}).get(name,{})
             components['memory'] = provision.settings(paths)
@@ -95,7 +99,7 @@ def doctor(paths):
                     'Custom client frame and transparent resize zones are present' if frame_patched else
                     'Window frame correction is missing; close Desktop and run repair')
                 manager_configured = patches.DESKTOP_CONFIG in installed['patches']
-                if components['powerbi'] in patches.CONFIG_ORIGINALS:
+                if build.config_sha256:
                     add('desktop-instances', manager_configured,
                         'A Desktop started by Desktop loads the compatibility manager' if manager_configured else
                         'A Desktop started by Desktop (another report, a restart) crashes; close Desktop and run repair')
@@ -103,8 +107,14 @@ def doctor(paths):
                     add('desktop-instances', False, 'PBIDesktop.exe.config of ' + components['powerbi'] +
                         ' was changed without a verified original; close Desktop and run repair')
             except (Error, OSError, ValueError) as exc:
-                add('desktop-patches', False, str(exc))
-            if components['powerbi'] in patches.DIALOG_RECIPES:
+                # Keep the names a successful run reports, so JSON readers find them.
+                names = ['cache-restore', 'window-frame']
+                if build.config_sha256 or patches.DESKTOP_CONFIG in installed['patches']:
+                    names.append('desktop-instances')
+                for name in names:
+                    if not any(check['name'] == name for check in checks):
+                        add(name, False, str(exc))
+            if build.dialogs_verified:
                 ui = Path(installed['prefix']) / provision.BIN / 'Microsoft.Mashup.Client.UI.dll'
                 try:
                     serializers = dialog_serializers.patched(ui.read_bytes())
@@ -157,7 +167,7 @@ def parser():
     sub = p.add_subparsers(dest='command', required=True)
     setup = sub.add_parser('setup', help='Guide installation using validated release downloads or local files')
     for name in ('installer','runtime','runtime-sha256'):
-        setup.add_argument('--'+name, help={'installer':'Optional official Power BI x64 EXE matching the validated version',
+        setup.add_argument('--'+name, type=checksum if name == 'runtime-sha256' else None, help={'installer':'Optional official Power BI x64 EXE matching the validated version',
                            'runtime':'Optional local project runtime archive (requires --runtime-sha256)',
                            'runtime-sha256':'SHA-256 of the supplied runtime archive'}[name])
     setup.add_argument('--webview-runtime',help='Optional offline fixed-version CAB matching the release lock')
@@ -195,12 +205,12 @@ def parser():
     profile.add_argument('--browser-mode',choices=('standard','economy'),help='standard (default) or opt-in economy browser flags')
     update = sub.add_parser('update', help='Update the runtime in place, without snapshots or rollback')
     update.add_argument('--runtime', help='Runtime archive (defaults to the published release)')
-    update.add_argument('--runtime-sha256', help='SHA-256 of the runtime archive (required with --runtime)')
+    update.add_argument('--runtime-sha256', type=checksum, help='SHA-256 of the runtime archive (required with --runtime)')
     update.add_argument('--published', action='store_true',
                         help='Install the published runtime even over a newer or locally built one')
     sub.add_parser('rollback', help='Unavailable: snapshots and rollback are no longer provided')
     uninstall = sub.add_parser('uninstall', help='Remove per-user desktop integration; preserve data by default')
-    uninstall.add_argument('--purge', action='store_true', help='Delete managed prefixes, runtime, cache and settings')
+    uninstall.add_argument('--purge', action='store_true', help='Delete managed prefixes, runtime, cache, settings and logs')
     session = sub.add_parser('_session', help='Internal session service')
     session.add_argument('--diagnostics', action='store_true')
     return p
@@ -267,10 +277,21 @@ def main(argv=None):
                 provision.idle(paths)
                 desktop.remove(paths)
                 if args.purge:
-                    for directory in (paths.data, paths.cache, paths.config):
+                    # State holds logs and a failed-maintenance marker that would
+                    # otherwise block the next installation's first launch.
+                    for directory in (paths.data, paths.cache, paths.config, paths.state):
                         if directory.is_symlink():
                             raise Error('Refusing to purge a symlinked managed directory')
-                        if directory.exists():
+                        if directory == paths.state and paths.session.is_relative_to(directory):
+                            # Without XDG_RUNTIME_DIR the held locks live here; keep them.
+                            for item in directory.iterdir() if directory.exists() else ():
+                                if paths.session.is_relative_to(item):
+                                    continue
+                                if item.is_dir() and not item.is_symlink():
+                                    shutil.rmtree(item)
+                                else:
+                                    item.unlink()
+                        elif directory.exists():
                             shutil.rmtree(directory)
             print('Desktop integration removed.' + (' Managed data deleted.' if args.purge else ' Managed data preserved.'))
         elif args.command == '_session':

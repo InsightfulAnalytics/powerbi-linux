@@ -65,13 +65,13 @@ class AutoRecoveryTests(unittest.TestCase):
             app = prefix / 'drive_c/Program Files/Microsoft Power BI Desktop/bin'
             app.mkdir(parents=True)
             originals = {}
-            for name in patches.ORIGINALS:
+            for name in patches.builds.FILES:
                 (app / name).write_bytes(('synthetic ' + name).encode())
                 originals[name] = common.digest(app / name)
             picker = app / patches.text_pickers.DOCUMENT
             picker.parent.mkdir(parents=True)
             picker.write_bytes(b'unsupported stylesheet')
-            with patch.object(patches, recipe_name, originals), \
+            with patches.builds.override(recipe_name, originals=originals), \
                     patch.object(patches.legacy_html, 'patch_ui', return_value=b'html'), \
                     patch.object(patches.dialog_serializers, 'patch_ui', side_effect=lambda data: data), \
                     patch.object(patches.options_show, 'patch_ui', side_effect=lambda data: data), \
@@ -86,13 +86,13 @@ class AutoRecoveryTests(unittest.TestCase):
             return str(raised.exception)
 
     def test_verified_builds_reject_an_unknown_dialog_before_replacing_files(self):
-        for recipe_name in ('ORIGINALS_2159_1231', 'ORIGINALS_2160'):
+        for recipe_name in ('2.159.1231.0', '2.160.1151.0'):
             with self.subTest(recipe=recipe_name):
                 message = self.install_until_failure(recipe_name)
                 self.assertIn('Unsupported Auto recovery dialog resource', message)
 
     def test_other_builds_leave_the_dialog_alone(self):
-        for recipe_name in ('ORIGINALS', 'CURRENT_ORIGINALS'):
+        for recipe_name in ('2.158.1177.0', '2.159.883.0'):
             with self.subTest(recipe=recipe_name), \
                     patch.object(patches.autorecovery, 'patch_windows') as dialog:
                 # Setup goes on to the next guard, the text picker document.

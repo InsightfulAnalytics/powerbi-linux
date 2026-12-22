@@ -5,11 +5,12 @@ import os
 from pathlib import Path
 import shutil
 import subprocess
+import sys
 import time
 import uuid
 import zipfile
-from . import assets, fonts as font_files, patches, pe_cache, webview, resources, recipes
-from .common import Error, atomic_json, busy, check_digest, digest, read_json, run, wine_env
+from . import assets, builds, fonts as font_files, patches, pe_cache, webview, resources
+from .common import Error, checksum as normalized_checksum, atomic_json, busy, check_digest, digest, read_json, run, wine_env
 
 BIN = 'drive_c/Program Files/Microsoft Power BI Desktop/bin'
 FLAGS = resources.BASE_BROWSER_FLAGS
@@ -70,18 +71,36 @@ def idle(paths):
 def install_runtime(paths, archive, checksum):
     archive = Path(archive).resolve()
     check_digest(archive, checksum)
-    destination = paths.data / 'runtimes' / checksum
+    name = normalized_checksum(checksum)
+    destination = paths.data / 'runtimes' / name
     if destination.exists():
-        assets.verify_runtime(destination)
-        return destination
-    pending = destination.with_name('.' + checksum + '-' + uuid.uuid4().hex)
+        if runtime_intact(destination):
+            return destination
+        # A damaged copy (a full disk, a failing drive, a stray edit) would fail
+        # every later update with this archive; the verified archive replaces it.
+        # Callers hold the maintenance lock with no session running.
+    pending = destination.with_name('.' + name + '-' + uuid.uuid4().hex)
+    damaged = destination.with_name('.' + name + '-damaged-' + uuid.uuid4().hex)
     try:
         assets.extract_runtime(archive, pending)
+        # The damaged copy stays until its replacement is complete.
+        if destination.exists():
+            os.replace(destination, damaged)
         os.replace(pending, destination)
     finally:
-        if pending.exists():
-            shutil.rmtree(pending)
+        for leftover in (pending, damaged):
+            if leftover.exists():
+                shutil.rmtree(leftover, ignore_errors=True)
     return destination
+
+
+def runtime_intact(runtime):
+    """True when every runtime file matches its manifest; a damaged manifest is damage too."""
+    try:
+        assets.verify_runtime(runtime)
+        return True
+    except (Error, OSError, KeyError, TypeError, AttributeError, ValueError):
+        return False
 
 
 def registry(wine, env, key, name, kind, value, log):
@@ -162,9 +181,16 @@ def configure(prefix, runtime, paths, log):
     return patches.install(prefix, runtime, log)
 
 
-def activate(paths, prefix, runtime, hashes, runtime_sha, powerbi_version=None):
+def desktop_version(metadata, runtime):
+    """The Desktop version of an installation: recorded, else its runtime's, else the first build."""
+    if metadata.get('powerbi_version'):
+        return metadata['powerbi_version']
     manifest = read_json(Path(runtime) / 'runtime.json')
-    version = powerbi_version or manifest.get('sources', {}).get('powerbi', {}).get('version', '2.158.1177.0')
+    return manifest.get('sources', {}).get('powerbi', {}).get('version', builds.FALLBACK)
+
+
+def activate(paths, prefix, runtime, hashes, runtime_sha, powerbi_version=None):
+    version = powerbi_version or desktop_version({}, runtime)
     atomic_json(paths.active, {'schema':1, 'prefix':str(prefix), 'runtime':str(runtime),
                               'runtime_sha256':runtime_sha, 'patches':hashes,
                               'installed_at':time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime()),
@@ -176,9 +202,8 @@ def activate(paths, prefix, runtime, hashes, runtime_sha, powerbi_version=None):
 
 def require_recipe(metadata, runtime):
     """Refuse a foreign Desktop recipe before changing a profile."""
-    manifest = read_json(Path(runtime) / 'runtime.json')
-    recorded = metadata.get('powerbi_version', manifest.get('sources', {}).get('powerbi', {}).get('version', '2.158.1177.0'))
-    recipes.powerbi(recorded)
+    recorded = desktop_version(metadata, runtime)
+    builds.get(recorded)
     if metadata.get('recipe_id', 'powerbi-' + recorded) != 'powerbi-' + recorded:
         raise Error('Unsupported installation recipe; use the matching project release')
 
@@ -189,7 +214,7 @@ def setup(paths, args):
     config = read_json(resource_root()/'runtime/sources.lock.json')
     selected_version = getattr(args, 'powerbi_version', config['powerbi']['version'])
     if selected_version != config['powerbi']['version']:
-        config['powerbi'] = recipes.powerbi(selected_version)
+        config['powerbi'] = builds.get(selected_version).installer()
     # Validate user-supplied files BEFORE creating an installation or running Wine.
     check_digest(args.installer, config['powerbi']['sha256'])
     browser=config['webview2']
@@ -213,7 +238,8 @@ def setup(paths, args):
         if webview_config(runtime)!=browser:
             raise Error('Runtime and CLI WebView2 recipes differ; use matching release inputs')
         # A stable pending prefix makes interrupted setup resumable at stage boundaries.
-        fingerprint = digest(args.installer) + args.runtime_sha256 + browser['sha256']
+        # check_digest above proved the installer's digest is the recipe checksum.
+        fingerprint = config['powerbi']['sha256'] + args.runtime_sha256 + browser['sha256']
         import hashlib
         generation = hashlib.sha256(fingerprint.encode()).hexdigest()[:16]
         prefix = paths.data/'profiles'/generation
@@ -225,10 +251,11 @@ def setup(paths, args):
         wine = runtime/'bin/wine'
         inputs = prefix/'drive_c/powerbi-linux-inputs'
         inputs.mkdir(parents=True, exist_ok=True)
-        for name, source in [('dotnet40.exe',dotnet40),('dotnet48.exe',dotnet),
-                             ('powerbi.exe',Path(args.installer).resolve())]:
+        for name, source, expected in [('dotnet40.exe', dotnet40, config['dotnet40']['sha256']),
+                                       ('dotnet48.exe', dotnet, config['dotnet48']['sha256']),
+                                       ('powerbi.exe', Path(args.installer).resolve(), config['powerbi']['sha256'])]:
             target = inputs/name
-            if not target.exists() or digest(target) != digest(source):
+            if not target.exists() or digest(target) != expected:
                 run(['cp','--reflink=auto',source,target],timeout=120)
         init_env = dict(env, WINEDLLOVERRIDES='winemenubuilder.exe=d;mscoree,mshtml=')
         net_env = dict(env, WINEDLLOVERRIDES='winemenubuilder.exe=d;fusion=b;mscoree=n;msxml3,msxml6,msxml6r=b')
@@ -296,6 +323,9 @@ def maintain(paths, args):
         idle(paths)
         old = active(paths)
         runtime = Path(old['runtime'])
+        if args.command == 'repair' and not runtime_intact(runtime):
+            raise Error('The installed runtime is damaged. Run pbi-linux update to restore it; a locally '
+                        'built or newer runtime needs --runtime and --runtime-sha256 (or --published)')
         require_recipe(old, runtime)
         runtime_sha = old['runtime_sha256']
         if args.command == 'update':
@@ -321,11 +351,8 @@ def maintain(paths, args):
                 pe_cache.prepare(verified_webview(prefix,runtime), paths.cache/'pe'/prefix.name)
             finally:
                 stop_server(runtime, env, log)
-            old_manifest = read_json(Path(old['runtime']) / 'runtime.json')
-            version = old.get('powerbi_version', old_manifest.get('sources', {}).get('powerbi', {}).get('version', '2.158.1177.0'))
+            version = desktop_version(old, old['runtime'])
             activate(paths, prefix, runtime, hashes, runtime_sha, version)
-            from .desktop import integrate
-            integrate(paths)
         except (Exception, KeyboardInterrupt) as exc:
             atomic_json(paths.maintenance, {**state, 'status':'failed'})
             if isinstance(exc, KeyboardInterrupt):
@@ -333,6 +360,14 @@ def maintain(paths, args):
             raise Error('In-place maintenance failed; the installation may be partially modified. '
                         'Run repair or repeat update; no automatic rollback is available. ' + str(exc)) from exc
         paths.maintenance.unlink()
+        # Menu entries and file associations do not change the installation, so a
+        # failure here must not mark maintenance failed and block every launch.
+        from .desktop import integrate
+        try:
+            integrate(paths)
+        except (Error, OSError, subprocess.SubprocessError) as exc:
+            print('WARNING: the menu entry and file associations could not be refreshed (' + str(exc) +
+                  '); Power BI still opens with pbi-linux open. Run pbi-linux repair to retry.', file=sys.stderr)
     print('Installation maintained in place; no snapshot was created or retained.')
 
 

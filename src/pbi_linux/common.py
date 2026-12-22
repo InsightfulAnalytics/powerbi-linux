@@ -27,8 +27,14 @@ class ChecksumError(Error):
     pass
 
 
+def checksum(value):
+    """A SHA-256 as typed by a user: surrounding space and upper case are accepted."""
+    return (value or '').strip().lower()
+
+
 def check_digest(path, expected):
-    if not re.fullmatch('[a-f0-9]{64}', expected or '') or digest(path) != expected:
+    expected = checksum(expected)
+    if not re.fullmatch('[a-f0-9]{64}', expected) or digest(path) != expected:
         raise ChecksumError('Checksum verification failed: ' + Path(path).name)
 
 
@@ -58,6 +64,14 @@ def installation_token(data):
     data = Path(data).resolve()
     default = (Path.home() / '.local/share/powerbi-linux').resolve()
     return '' if data == default else hashlib.sha256(str(data).encode()).hexdigest()[:16]
+
+
+class LockBusy(Error):
+    """The named lock stayed held by another operation for the whole wait."""
+
+    def __init__(self, name):
+        super().__init__('Another ' + name + ' operation is running')
+        self.name = name
 
 
 class Paths:
@@ -97,7 +111,7 @@ class Paths:
                     break
                 except BlockingIOError as exc:
                     if time.monotonic() >= deadline:
-                        raise Error('Another ' + name + ' operation is running') from exc
+                        raise LockBusy(name) from exc
                     time.sleep(.05)
             yield
 

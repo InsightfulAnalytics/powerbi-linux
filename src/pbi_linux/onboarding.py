@@ -6,7 +6,7 @@ import re
 import sys
 from urllib.parse import urlsplit
 
-from . import assets, provision, recipes, platforms
+from . import assets, builds, provision, platforms
 from .common import ChecksumError, Error, check_digest, read_json, digest
 
 DOWNLOAD_PAGE = 'https://www.microsoft.com/pt-br/download/details.aspx?id=58494'
@@ -58,7 +58,7 @@ def prepare(paths, args):
     manifest, lock = release(provision.resource_root())
     if args.installer:
         try:
-            lock['powerbi'] = recipes.installer(digest(Path(args.installer).expanduser()), lock['powerbi'])
+            lock['powerbi'] = builds.by_installer(digest(Path(args.installer).expanduser()), lock['powerbi'])
         except Error as exc:
             raise Error('Unsupported Power BI installer: expected version ' + lock['powerbi']['version'] +
                         ' or another exact guarded recipe. The current Microsoft download may be newer. ' +

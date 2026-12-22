@@ -31,10 +31,10 @@ class SignInTests(unittest.TestCase):
             app = prefix / 'drive_c/Program Files/Microsoft Power BI Desktop/bin'
             app.mkdir(parents=True)
             originals = {}
-            for name in patches.ORIGINALS:
+            for name in patches.builds.FILES:
                 (app / name).write_bytes(('original ' + name).encode())
                 originals[name] = common.digest(app / name)
-            with patch.object(patches, 'ORIGINALS', originals), \
+            with patches.builds.override('2.158.1177.0', originals=originals), \
                     patch.object(patches.legacy_html, 'patch_ui', return_value=b'html-patch'):
                 with self.assertRaisesRegex(common.Error, 'Unsupported Desktop assembly'):
                     patches.install(prefix, Path('/runtime'), prefix / 'log')

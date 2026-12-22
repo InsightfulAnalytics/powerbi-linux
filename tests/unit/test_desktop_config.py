@@ -60,7 +60,7 @@ class DesktopConfigTests(unittest.TestCase):
 class DesktopConfigChecksumTests(unittest.TestCase):
     """Rule 5: PBIDesktop.exe.config is changed only when its exact original is known."""
 
-    def install(self, recipe, config, backup=None, configs=None):
+    def install(self, recipe, config, backup=None, config_sha256=None):
         """Run patches.install on synthetic files with every Wine step stubbed."""
         import tempfile
         from unittest.mock import patch
@@ -71,7 +71,7 @@ class DesktopConfigChecksumTests(unittest.TestCase):
         app.mkdir(parents=True)
         (prefix / 'runtime/helpers').mkdir(parents=True)
         originals = {}
-        for name in patches.ORIGINALS:
+        for name in patches.builds.FILES:
             (app / name).write_bytes(('synthetic ' + name).encode())
             originals[name] = common.digest(app / name)
         document = app / patches.text_pickers.DOCUMENT
@@ -81,8 +81,8 @@ class DesktopConfigChecksumTests(unittest.TestCase):
         if backup is not None:
             (prefix / 'powerbi-linux-originals').mkdir()
             (prefix / 'powerbi-linux-originals' / patches.DESKTOP_CONFIG).write_bytes(backup)
-        with (patch.object(patches, recipe, originals),
-              patch.object(patches, 'CONFIG_ORIGINALS', configs or patches.CONFIG_ORIGINALS),
+        known = {'config_sha256': config_sha256} if config_sha256 else {}
+        with (patches.builds.override(recipe, originals=originals, **known),
               patch.object(patches.legacy_html, 'patch_ui', return_value=b'ui'),
               patch.object(patches.options_show, 'patch_ui', return_value=b'ui'),
               patch.object(patches.dialog_serializers, 'patch_ui', return_value=b'ui'),
@@ -109,20 +109,19 @@ class DesktopConfigChecksumTests(unittest.TestCase):
             Path(str(command[3])[2:].replace(chr(92), '/')).write_bytes(b'patched')
 
     def test_verified_builds_refuse_an_unknown_configuration(self):
-        for recipe in ('ORIGINALS_2160', 'ORIGINALS_2159_1231'):
+        for recipe in ('2.160.1151.0', '2.159.1231.0'):
             with self.subTest(recipe), self.assertRaisesRegex(common.Error, 'Checksum verification failed'):
                 self.install(recipe, CONFIG)
 
     def test_verified_builds_name_the_manager_in_a_known_configuration(self):
         import hashlib
-        known = {'2.160.1151.0': hashlib.sha256(CONFIG).hexdigest()}
-        prefix, app, results = self.install('ORIGINALS_2160', CONFIG, configs=known)
+        prefix, app, results = self.install('2.160.1151.0', CONFIG, config_sha256=hashlib.sha256(CONFIG).hexdigest())
         self.assertEqual((app / patches.DESKTOP_CONFIG).read_bytes(), patches.patch_config(CONFIG))
         self.assertEqual((prefix / 'powerbi-linux-originals' / patches.DESKTOP_CONFIG).read_bytes(), CONFIG)
         self.assertEqual(results[patches.DESKTOP_CONFIG], common.digest(app / patches.DESKTOP_CONFIG))
 
     def test_unverified_builds_keep_their_configuration(self):
-        for recipe in ('ORIGINALS', 'CURRENT_ORIGINALS'):
+        for recipe in ('2.158.1177.0', '2.159.883.0'):
             with self.subTest(recipe):
                 prefix, app, results = self.install(recipe, CONFIG)
                 self.assertEqual((app / patches.DESKTOP_CONFIG).read_bytes(), CONFIG)
@@ -131,17 +130,16 @@ class DesktopConfigChecksumTests(unittest.TestCase):
 
     def test_an_unverified_build_gets_its_original_configuration_back(self):
         # An earlier repair changed it before the checksum was required.
-        prefix, app, results = self.install('ORIGINALS', patches.patch_config(CONFIG), backup=CONFIG)
+        prefix, app, results = self.install('2.158.1177.0', patches.patch_config(CONFIG), backup=CONFIG)
         self.assertEqual((app / patches.DESKTOP_CONFIG).read_bytes(), CONFIG)
         self.assertNotIn(patches.DESKTOP_CONFIG, results)
 
     def test_only_the_verified_builds_have_a_configuration_checksum(self):
-        self.assertEqual(sorted(patches.CONFIG_ORIGINALS), ['2.159.1231.0', '2.160.1151.0', '2.160.1233.0', '2.161.732.0'])
-        self.assertEqual(patches.config_original(patches.ORIGINALS_2160), patches.CONFIG_ORIGINALS['2.160.1151.0'])
-        self.assertEqual(patches.config_original(patches.ORIGINALS_2159_1231),
-                         patches.CONFIG_ORIGINALS['2.159.1231.0'])
-        self.assertIsNone(patches.config_original(patches.ORIGINALS))
-        self.assertIsNone(patches.config_original(patches.CURRENT_ORIGINALS))
+        verified = sorted(v for v, build in patches.builds.BUILDS.items() if build.config_sha256)
+        self.assertEqual(verified, ['2.159.1231.0', '2.160.1151.0', '2.160.1233.0', '2.161.732.0'])
+        # 2.160.1151.0 and 2.160.1233.0 install the same configuration.
+        self.assertEqual(patches.builds.get('2.160.1151.0').config_sha256,
+                         patches.builds.get('2.160.1233.0').config_sha256)
 
 
 if __name__ == '__main__':
