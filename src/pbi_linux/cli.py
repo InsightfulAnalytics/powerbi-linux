@@ -7,7 +7,7 @@ from pathlib import Path
 import shutil
 import subprocess
 import sys
-from . import __version__, assets, autorecovery, dialog_serializers, options_show, launch, provision, desktop, resources, legacy_html, signin, connectors, patches, text_pickers, tooltips, onboarding, platforms
+from . import __version__, assets, autorecovery, builds, dialog_serializers, options_show, launch, provision, desktop, resources, legacy_html, signin, connectors, patches, text_pickers, tooltips, onboarding, platforms
 from .common import Error, Paths, busy, read_json, check_digest, checksum, atomic_json, digest
 
 
@@ -43,8 +43,9 @@ def doctor(paths):
             installed = provision.active(paths)
             manifest = assets.verify_runtime(installed['runtime'])
             components = {'runtime': manifest.get('version', 'unknown'),
-                          'powerbi': installed.get('powerbi_version', manifest.get('sources', {}).get('powerbi', {}).get('version', 'unknown'))}
+                          'powerbi': provision.desktop_version(installed, installed['runtime'])}
             provision.require_recipe(installed, installed['runtime'])
+            build = builds.get(components['powerbi'])
             for name in ('wine','dxvk'):
                 components[name] = manifest.get('sources',{}).get(name,{})
             components['memory'] = provision.settings(paths)
@@ -98,7 +99,7 @@ def doctor(paths):
                     'Custom client frame and transparent resize zones are present' if frame_patched else
                     'Window frame correction is missing; close Desktop and run repair')
                 manager_configured = patches.DESKTOP_CONFIG in installed['patches']
-                if components['powerbi'] in patches.CONFIG_ORIGINALS:
+                if build.config_sha256:
                     add('desktop-instances', manager_configured,
                         'A Desktop started by Desktop loads the compatibility manager' if manager_configured else
                         'A Desktop started by Desktop (another report, a restart) crashes; close Desktop and run repair')
@@ -110,7 +111,7 @@ def doctor(paths):
                 for name in ('cache-restore', 'window-frame', 'desktop-instances'):
                     if not any(check['name'] == name for check in checks):
                         add(name, False, str(exc))
-            if components['powerbi'] in patches.DIALOG_RECIPES:
+            if build.dialogs:
                 ui = Path(installed['prefix']) / provision.BIN / 'Microsoft.Mashup.Client.UI.dll'
                 try:
                     serializers = dialog_serializers.patched(ui.read_bytes())

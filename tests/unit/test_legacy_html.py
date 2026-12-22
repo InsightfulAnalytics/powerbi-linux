@@ -55,11 +55,11 @@ class LegacyHtmlTests(unittest.TestCase):
         app = self.prefix / 'drive_c/Program Files/Microsoft Power BI Desktop/bin'
         app.mkdir(parents=True)
         originals = {}
-        for name in patches.ORIGINALS:
+        for name in patches.builds.FILES:
             data = ('original ' + name).encode()
             (app / name).write_bytes(data)
             originals[name] = hashlib.sha256(data).hexdigest()
-        with patch.object(patches, 'ORIGINALS', originals):
+        with patches.builds.override('2.158.1177.0', originals=originals):
             with self.assertRaisesRegex(common.Error, 'Unsupported legacy HTML assembly'):
                 patches.install(self.prefix, Path('/runtime'), self.prefix / 'log')
         for name, expected in originals.items():

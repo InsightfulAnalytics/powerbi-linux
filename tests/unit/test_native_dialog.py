@@ -17,7 +17,7 @@ class NativeDialogProvisionTests(unittest.TestCase):
         self.prefix = self.root / 'profile'
         self.bin = self.prefix / 'drive_c/Program Files/Microsoft Power BI Desktop/bin'
         self.bin.mkdir(parents=True)
-        self.originals = {name: ('original:' + name).encode() for name in patches.ORIGINALS}
+        self.originals = {name: ('original:' + name).encode() for name in patches.builds.FILES}
         for name, data in self.originals.items():
             (self.bin / name).write_bytes(data)
         self.picker = self.bin / patches.text_pickers.DOCUMENT
@@ -28,7 +28,7 @@ class NativeDialogProvisionTests(unittest.TestCase):
         self.runtime = self.root / 'runtime'
         (self.runtime / 'helpers').mkdir(parents=True)
         self.helpers = self.prefix / 'drive_c/powerbi-linux-setup'
-        self.recipe = patch.object(patches, 'ORIGINALS', {
+        self.recipe = patches.builds.override('2.158.1177.0', originals={
             name: common.digest(self.bin / name) for name in self.originals
         })
         self.recipe.start()

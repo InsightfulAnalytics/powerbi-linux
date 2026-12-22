@@ -9,7 +9,7 @@ import sys
 import time
 import uuid
 import zipfile
-from . import assets, fonts as font_files, patches, pe_cache, webview, resources, recipes
+from . import assets, builds, fonts as font_files, patches, pe_cache, webview, resources
 from .common import Error, atomic_json, busy, check_digest, digest, read_json, run, wine_env
 
 BIN = 'drive_c/Program Files/Microsoft Power BI Desktop/bin'
@@ -172,9 +172,16 @@ def configure(prefix, runtime, paths, log):
     return patches.install(prefix, runtime, log)
 
 
-def activate(paths, prefix, runtime, hashes, runtime_sha, powerbi_version=None):
+def desktop_version(metadata, runtime):
+    """The Desktop version of an installation: recorded, else its runtime's, else the first build."""
+    if metadata.get('powerbi_version'):
+        return metadata['powerbi_version']
     manifest = read_json(Path(runtime) / 'runtime.json')
-    version = powerbi_version or manifest.get('sources', {}).get('powerbi', {}).get('version', '2.158.1177.0')
+    return manifest.get('sources', {}).get('powerbi', {}).get('version', builds.FALLBACK)
+
+
+def activate(paths, prefix, runtime, hashes, runtime_sha, powerbi_version=None):
+    version = powerbi_version or desktop_version({}, runtime)
     atomic_json(paths.active, {'schema':1, 'prefix':str(prefix), 'runtime':str(runtime),
                               'runtime_sha256':runtime_sha, 'patches':hashes,
                               'installed_at':time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime()),
@@ -186,9 +193,8 @@ def activate(paths, prefix, runtime, hashes, runtime_sha, powerbi_version=None):
 
 def require_recipe(metadata, runtime):
     """Refuse a foreign Desktop recipe before changing a profile."""
-    manifest = read_json(Path(runtime) / 'runtime.json')
-    recorded = metadata.get('powerbi_version', manifest.get('sources', {}).get('powerbi', {}).get('version', '2.158.1177.0'))
-    recipes.powerbi(recorded)
+    recorded = desktop_version(metadata, runtime)
+    builds.get(recorded)
     if metadata.get('recipe_id', 'powerbi-' + recorded) != 'powerbi-' + recorded:
         raise Error('Unsupported installation recipe; use the matching project release')
 
@@ -199,7 +205,7 @@ def setup(paths, args):
     config = read_json(resource_root()/'runtime/sources.lock.json')
     selected_version = getattr(args, 'powerbi_version', config['powerbi']['version'])
     if selected_version != config['powerbi']['version']:
-        config['powerbi'] = recipes.powerbi(selected_version)
+        config['powerbi'] = builds.get(selected_version).installer()
     # Validate user-supplied files BEFORE creating an installation or running Wine.
     check_digest(args.installer, config['powerbi']['sha256'])
     browser=config['webview2']
@@ -339,8 +345,7 @@ def maintain(paths, args):
                 pe_cache.prepare(verified_webview(prefix,runtime), paths.cache/'pe'/prefix.name)
             finally:
                 stop_server(runtime, env, log)
-            old_manifest = read_json(Path(old['runtime']) / 'runtime.json')
-            version = old.get('powerbi_version', old_manifest.get('sources', {}).get('powerbi', {}).get('version', '2.158.1177.0'))
+            version = desktop_version(old, old['runtime'])
             activate(paths, prefix, runtime, hashes, runtime_sha, version)
         except (Exception, KeyboardInterrupt) as exc:
             atomic_json(paths.maintenance, {**state, 'status':'failed'})

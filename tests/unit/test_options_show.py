@@ -78,7 +78,7 @@ class OptionsShowTests(unittest.TestCase):
                 options_show.patch_ui(assembly(body))
 
     def test_verified_builds_apply_it_after_the_serializers(self):
-        for recipe_name in ('ORIGINALS_2159_1231', 'ORIGINALS_2160'):
+        for recipe_name in ('2.159.1231.0', '2.160.1151.0'):
             with self.subTest(recipe=recipe_name):
                 self.check_order(recipe_name)
 
@@ -89,7 +89,7 @@ class OptionsShowTests(unittest.TestCase):
             app = prefix / 'drive_c/Program Files/Microsoft Power BI Desktop/bin'
             app.mkdir(parents=True)
             originals = {}
-            for name in patches.ORIGINALS:
+            for name in patches.builds.FILES:
                 (app / name).write_bytes(('synthetic ' + name).encode())
                 originals[name] = common.digest(app / name)
             def serializers(data):
@@ -98,7 +98,7 @@ class OptionsShowTests(unittest.TestCase):
             def options(data):
                 order.append(('options', data))
                 raise common.Error('stop here')
-            with patch.object(patches, recipe_name, originals), \
+            with patches.builds.override(recipe_name, originals=originals), \
                     patch.object(patches.legacy_html, 'patch_ui', return_value=b'html'), \
                     patch.object(patches.dialog_serializers, 'patch_ui', side_effect=serializers), \
                     patch.object(patches.options_show, 'patch_ui', side_effect=options), \
@@ -112,7 +112,7 @@ class OptionsShowTests(unittest.TestCase):
         self.assertEqual(order, [('serializers', b'html'), ('options', b'serialized')])
 
     def test_setup_writes_the_assembly_with_the_options_fix(self):
-        for version in patches.DIALOG_RECIPES:
+        for version in [v for v, b in patches.builds.BUILDS.items() if b.dialogs]:
             self.assertEqual(patches.ui_patched_hash(version), options_show.UI_PATCHED_SHA256[version])
 
 

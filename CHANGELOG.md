@@ -4,6 +4,16 @@
 
 ### Unreleased — product repository and upstream review
 
+- Keep every supported Desktop build in one catalog, `src/pbi_linux/builds.py`.
+  The installer checksums (`recipes.py`, now removed), the six sets of original
+  file checksums, the verified configuration checksums, the list of builds
+  with verified dialog patches (kept twice before, once as versions and once
+  as an identity tuple) and the Analysis Services call sites were spread over
+  four modules. Setup, repair, `doctor` and `tools/test-powerbi-recipe.py` now
+  read one record per build, and a test checks that each record has every
+  table its patches read. The recipe probe also uses the 2.158 email dialog
+  guard as setup does. No patch output changes.
+
 - Make maintenance and `doctor` hold up when something is damaged. `update`
   with the same archive now replaces a damaged runtime directory instead of
   failing on it every time, and `repair` verifies the runtime it reuses before
